@@ -1,0 +1,5 @@
+# Fúzió (0.0.82): elfogyó memóriánál (szabad memória <= 4 % ÉS szabad swap <= 10 %) az earlyoom a legnagyobb
+# folyamatot állítja le, mielőtt a gép lefagyna. Előbb a fordítókat (rustc, C/C++-fordító, linker), soha
+# az asztalt (Xorg, jwm, fusion-shell). A napló: journalctl -u earlyoom
+# A minták nem tartalmazhatnak szóközt (a systemd szóközönként bontja az argumentumokat).
+EARLYOOM_ARGS="-m 4 -s 10 -r 3600 --prefer ^(rustc|cc1|cc1plus|ld|ld.lld|ld.gold|lld)$ --avoid ^(systemd|systemd-.*|init|Xorg|jwm|fusion-shell|dbus-daemon|dbus-broker|iwd|pipewire|wireplumber)$"

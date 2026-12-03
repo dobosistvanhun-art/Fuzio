@@ -330,7 +330,7 @@ step_test() {
             _check "$log" "FUSION-CLI: VALIDATE ok rc-hibas=1" "fusion validate: a receptek és szerepfájlok érvényesek, a hibás leírás 1-es kóddal" || ok_run=0
             _check "$log" "FUSION-CLI: JOB start=ok running=False rc=0 title=Hibajelentés file=van" "feladat-protokoll: a Beállítások hibajelentése a fusion.jobs-on át" || ok_run=0
             _check "$log" "FUSION-M6: CTRLALTDEL 1 target=masked" "Ctrl+Alt+Del: Feladatkezelő (a konzolon nem indít újra)" || ok_run=0
-            _check "$log" "FUSION-SETTINGS: APPS prog-lightburn,printer,laser,mainsail,files,settings,programs,store,drive,tasks,disks,camera,vaskrom,terminal" "Start menü programlistája (Programkezelő-bejegyzéssel)" || ok_run=0
+            _check "$log" "FUSION-SETTINGS: APPS prog-lightburn,printer,laser,mainsail,files,settings,programs,store,drive,tasks,disks,camera,vaskrom,dos,terminal" "Start menü programlistája (Programkezelő-bejegyzéssel)" || ok_run=0
             # 0.0.40: kamera, Bluetooth, nyomtatás
             _check "$log" "FUSION-SETTINGS: QML ok" "Beállítások: minden oldal felülete betölthető" || ok_run=0
             # felhasználókezelés
@@ -348,6 +348,9 @@ step_test() {
             _check "$log" "FUSION-G1: VASKROM SOUND ok" "Vas & Króm: motorhang (V2, V8), kipörgés, jelzőhangok — kiszámolva" || ok_run=0
             _check "$log" "FUSION-G1: VASKROM QML ok 0 figyelmeztetés" "Vas & Króm: a felület minden oldala és egy próbafutam" || ok_run=0
             _check "$log" "FUSION-G1: VASKROM-LINK /usr/lib/fusion/desktop/games/vaskrom/fusion_vaskrom.py menu=True" "Vas & Króm: indító és Start menü (Játékok)" || ok_run=0
+            _check "$log" "FUSION-DOS: RESULT ok" "DOS-játékok: telepítés, indító-felismerés, DOSBox-futás, felület" || ok_run=0
+            _check "$log" "FUSION-DOS: LINK /usr/lib/fusion/desktop/games/dos/fusion_dos.py dosbox=/usr/bin/dosbox menu=True" "DOS-játékok: indító, DOSBox, Start menü" || ok_run=0
+            _check "$log" "FUSION-MEM: zram=[0-9.]*[GM]/prio100 algo=zstd swappiness=180 earlyoom=active" "memória: zram-swap és earlyoom" || ok_run=0
             _check "$log" "FUSION-J8: MODULES uvcvideo btusb btintel btrtl hci_vhci bnep hidp rfcomm fw=[1-9][0-9]* groups=2 qtmm=ok" "kamera- és Bluetooth-modulok, Intel BT-firmware, csoportok, Qt Multimedia" || ok_run=0
             _check "$log" "FUSION-M6: SETTINGS window=1 .*switched=1" "Beállítások ablak, egy példány (oldalváltás)" || ok_run=0
             _check "$log" "FUSION-T1: TERMINAL window=1 .*cmd=TERM-OK class=lxterminal conf=1 hu=van" "Terminál (LXTerminal): ablak, parancs, Fúzió-színek, magyar menü" || ok_run=0

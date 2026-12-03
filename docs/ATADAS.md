@@ -9,6 +9,25 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-03 — 0.0.82: zram + earlyoom; DOS-játékok (fusion-dos)
+- Ok: a SolidCraft fordítása a ZBookon (15 GB, swap nélkül) OOM-ölést, majd lefagyást okozott (a SolidCraft
+  `fuzio-build.sh` javítva: `abb409c169`, `df6a59386e` — 2 párhuzamos feladat). István kérte a zramot a Fúzióba.
+- Memória: `systemd-zram-generator` (a memória fele, zstd, prio 100: `rootfs/overlay/etc/systemd/zram-generator.conf`),
+  `vm.swappiness=180`, `vm.page-cluster=0` (`etc/sysctl.d/60-fusion-zram.conf`), a `zram` az `EXTRA_MODULES`-ban
+  (a 6.8.0-142-ben a `zram.ko` a linux-modules-extra-ban van), `earlyoom` (`etc/default/earlyoom`: előbb a fordítók,
+  soha az asztal). Döntés: nem `systemd-oomd`, mert az egész asztali munkamenetet (`session-1.scope`) állítaná le.
+  Önteszt: `FUSION-MEM`.
+- DOS-játékok (István kérése): `desktop/games/dos/` (`fusion_dos.py`, `qml/Dos.qml`), Norton Commander-szerű,
+  DOSBox 0.74-3 (`dosbox` a packages.list-ben), játékok: `~/DOS-játékok`; leírás: `docs/W2-dos-jatekok.md`.
+  Start menü (`apps.json`: `dos`), `customize.sh` (chmod, `/usr/bin/fusion-dos`), önteszt `FUSION-DOS`,
+  `build/steps/test.sh` (APPS-lista: `vaskrom,dos,terminal`; DOS, MEM ellenőrzés).
+- Próba (felhőben, Ubuntu 24.04): `fusion-dos --selftest` ok (valódi DOSBox-futás ablak nélkül), képernyőkép,
+  billentyűs telepítés; az earlyoom paraméterei `--dryrun`-nal, a zram-generator a beállításból egységet készít;
+  `sh -n`/`bash -n`. **Nem próbált:** a rendszerkép építése, a QEMU-teszt, a ZBookon semmi (zram, earlyoom, valódi
+  DOS-játék grafikával/hanggal/egérrel, teljes képernyő NVIDIA 470-nel).
+- Nyitva: új telepítő pendrive a 0.0.82 `.fupd`-ből (Rendszerfrissítés → Telepítő pendrive készítése…); Wine 12.0
+  januárban (a 11.23-ra a két javítás ráillik, de István várni akar).
+
 ## 2026-11-26 — 0.0.81: Windows-programok WebView2-je; ElegooSlicer (Windows) kamerával
 - István commitolta a ZBookon (`165295e`): az fwr minden programnak Windows 7-et jelent a `msedgewebview2.exe`-re
   (`Wine\AppDefaults`) — Windows 10-ként a WebView2 GPU-folyamata újra és újra összeomlott, a felület üres maradt;

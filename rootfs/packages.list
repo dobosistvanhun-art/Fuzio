@@ -193,3 +193,10 @@ ubuntu-keyring
 wget
 # AVR-lapok (pl. a 3D nyomtató ATmega2560-as lapja) firmware-ének mentése és feltöltése — 0.0.80
 avrdude
+# 0.0.82: memória — tömörített swap a memóriában (zram, a zram.ko a linux-modules-extra-ból: EXTRA_MODULES), és
+# elfogyó memóriánál a legnagyobb folyamat leállítása lefagyás helyett (earlyoom; a systemd-oomd egész cgroupot
+# állítana le, a Fúzióban az a teljes asztali munkamenet: session-1.scope)
+systemd-zram-generator
+earlyoom
+# 0.0.82: DOS-játékok (fusion-dos) — a DOSBox a háttérben fut, a felület a Fúzióé
+dosbox

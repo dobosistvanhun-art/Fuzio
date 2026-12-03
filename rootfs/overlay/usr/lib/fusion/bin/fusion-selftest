@@ -372,6 +372,8 @@ if [ -x /usr/bin/fusion-programs ] && [ -e /dev/fusion/laser ] && [ -x /usr/lib/
     for id in fprobaprog fusionteszt lightburn; do prun fusion-programs remove "$id" 2>&1 | tail -n 1 | sed 's/^/FUSION-PROG:   /'; done
     echo "FUSION-PROG: REMOVED left=$(ls $P | tr '\n' ' ')desktop=$(ls /home/fusion/.local/share/applications/ 2>/dev/null | grep -c '^fusion-') fwr-lightburn=$([ -d /data/fwr/lightburn ] && echo van || echo nincs)"
 fi
+# --- memória (0.0.82): zram-swap és earlyoom ---
+echo "FUSION-MEM: zram=$(swapon --show=NAME,SIZE,PRIO --noheadings 2>/dev/null | awk '/zram/ {print $2 "/prio" $3}' | head -n1 | grep . || echo nincs) algo=$(sed -n 's/.*\[\([a-z0-9-]*\)\].*/\1/p' /sys/block/zram0/comp_algorithm 2>/dev/null || echo -) swappiness=$(cat /proc/sys/vm/swappiness) earlyoom=$(systemctl is-active earlyoom.service 2>/dev/null)"
 # --- M5: Klipper + Moonraker + webes felület (Fluidd, Mainsail) ---
 if [ -e /data/printer/disabled ]; then
     echo "FUSION-M5: DISABLED (Beállítások → 3D nyomtató: kikapcsolva)"
@@ -910,6 +912,11 @@ urun env QT_QPA_PLATFORM=offscreen timeout 120 fusion-vaskrom --selftest > /tmp/
 grep '^VASKROM:' /tmp/fusion-vaskrom.out | sed 's/^VASKROM:/FUSION-G1: VASKROM/'
 grep -q '^VASKROM: QML ok' /tmp/fusion-vaskrom.out || grep -v '^VASKROM:' /tmp/fusion-vaskrom.out | tail -n 15 | sed 's/^/FUSION-G1:   vaskrom: /'
 echo "FUSION-G1: VASKROM-LINK $(readlink -f /usr/bin/fusion-vaskrom) menu=$(python3 -c 'import json; print(any(a["id"] == "vaskrom" and a["group"] == "jatek" for a in json.load(open("/usr/lib/fusion/desktop/apps.json"))))')"
+# --- 0.0.82: DOS-játékok: telepítés zipből, az indító felismerése, egy valódi DOSBox-futás (ablak és hang nélkül) ---
+urun env QT_QPA_PLATFORM=offscreen SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 120 fusion-dos --selftest /tmp/fusion-dos-test > /tmp/fusion-dos.out 2>&1
+grep '^FUSION-DOS:' /tmp/fusion-dos.out
+grep -q '^FUSION-DOS: RESULT ok' /tmp/fusion-dos.out || grep -v '^FUSION-DOS:' /tmp/fusion-dos.out | tail -n 15 | sed 's/^/FUSION-DOS:   /'
+echo "FUSION-DOS: LINK $(readlink -f /usr/bin/fusion-dos) dosbox=$(command -v dosbox || echo nincs) menu=$(python3 -c 'import json; print(any(a["id"] == "dos" and a["group"] == "jatek" for a in json.load(open("/usr/lib/fusion/desktop/apps.json"))))')"
 # --- 0.0.46: Indítás — UEFI-bejegyzések (fusion-bootentries a fusion-admin boot …-on át, a felhasználó nevében) ---
 if [ -d /sys/firmware/efi ]; then
     bd=/dev/$(cat /run/fusion/boot-disk)

@@ -171,7 +171,7 @@ find "$DK" -name '__pycache__' -prune -exec rm -rf {} +
 rm -rf "$DK/games/vaskrom/art-src" "$DK/games/vaskrom/windows"   # a rajzolt motorképek forrása (fejlesztői eszköz, numpy) — a képbe csak az img/ kell
 chmod 0755 "$DK/shell/fusion-shell" "$DK/shell/fusion_shell.py" "$DK/files/fusion_files.py" \
     "$DK/settings/fusion_settings.py" "$DK/bin/fusion" "$DK/bin/fusion-notify" "$DK/bin/fusion-sound" "$DK/bin/fusion-drive" \
-    "$DK/tasks/fusion_tasks_app.py" "$DK/tasks/fusion-tasks-testwin" "$DK/disks/fusion_disks_app.py" "$DK/laser/fusion_laser_app.py" "$DK/camera/fusion_camera_app.py" "$DK/games/vaskrom/fusion_vaskrom.py" "$DK/installer/fusion_installer_app.py" \
+    "$DK/tasks/fusion_tasks_app.py" "$DK/tasks/fusion-tasks-testwin" "$DK/disks/fusion_disks_app.py" "$DK/laser/fusion_laser_app.py" "$DK/camera/fusion_camera_app.py" "$DK/games/vaskrom/fusion_vaskrom.py" "$DK/games/dos/fusion_dos.py" "$DK/installer/fusion_installer_app.py" \
     "$DK/ai/fusion_ai_app.py" "$DK/ai/tests/fake-claude"
 chown -R root:root "$DK"
 # Fúzió API (M8): a `fusion` Python-csomag minden Python-programnak (Fúzió-programok, szkriptek, root-segédek)
@@ -203,6 +203,7 @@ ln -sf /usr/lib/fusion/desktop/disks/fusion_disks_app.py "$R/usr/bin/fusion-disk
 ln -sf /usr/lib/fusion/desktop/laser/fusion_laser_app.py "$R/usr/bin/fusion-laser"
 ln -sf /usr/lib/fusion/desktop/camera/fusion_camera_app.py "$R/usr/bin/fusion-camera"
 ln -sf /usr/lib/fusion/desktop/games/vaskrom/fusion_vaskrom.py "$R/usr/bin/fusion-vaskrom"
+ln -sf /usr/lib/fusion/desktop/games/dos/fusion_dos.py "$R/usr/bin/fusion-dos"
 ln -sf /usr/lib/fusion/desktop/installer/fusion_installer_app.py "$R/usr/bin/fusion-installer"
 ln -sf /usr/lib/fusion/desktop/ai/fusion_ai_app.py "$R/usr/bin/fusion-ai"
 ln -sf /usr/lib/fusion/bin/fusion-report "$R/usr/bin/fusion-report"
@@ -372,6 +373,12 @@ in_root systemctl enable fusion-lid.service >/dev/null 2>&1 \
 # automatikus heti mentés a Tárhelyre (0.0.70): a napi időzítő csak akkor ment, ha a Beállításokban be van kapcsolva
 in_root systemctl enable fusion-backup-auto.timer >/dev/null 2>&1 \
     || { echo "  [customize] HIBA: a fusion-backup-auto.timer nem engedélyezhető"; exit 1; }
+# memória (0.0.82): zram-swap (a generátor a bootkor magától létrehozza, az /etc/systemd/zram-generator.conf szerint)
+# és az earlyoom (/etc/default/earlyoom)
+in_root systemctl enable earlyoom.service >/dev/null 2>&1 \
+    || { echo "  [customize] HIBA: az earlyoom szolgáltatás nem engedélyezhető"; exit 1; }
+[ -x "$R/lib/systemd/system-generators/zram-generator" ] || [ -x "$R/usr/lib/systemd/system-generators/zram-generator" ] \
+    || { echo "  [customize] HIBA: hiányzik a zram-generator"; exit 1; }
 # a noble login-PAM-ja a pam_lastlog-ot kéri, de a modul nincs a csomagban → minden belépéskor hibaüzenet a naplóban
 sed -i '/pam_lastlog\.so/d' "$R/etc/pam.d/login"
 # Terminál: több soros parancs beillesztése (pl. egy leírásból) soronként fusson, ne kerüljenek a sorba
