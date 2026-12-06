@@ -1053,6 +1053,9 @@ if [ -n "$t3b" ] && [ -n "$t3m" ] && [ ! -e /data/.fusion-test-restored ]; then
     grep -v '^PROGRESS' /tmp/t3b.out | sed 's/^/FUSION-T3:   /'
     echo "FUSION-T3: BACKUP rc=$rc secs=$(( $(date +%s) - t0 )) complete=$(python3 -c 'import json,glob; print(json.load(open(sorted(glob.glob("/run/media/fusion/MENTES/FusionOS-mentes/*.info.json"))[-1]))["complete"])' 2>/dev/null)"
     adm backup list | python3 -c 'import json,sys; d=json.load(sys.stdin); print("FUSION-T3: LIST targets=%d backups=%d" % (len(d["targets"]), len(d["backups"])))'
+    # 0.0.83: az egyetlen mentés nem törölhető, a mentési mappán kívüli útvonalat a fusion-admin el sem fogadja
+    t3p=$(adm backup list | python3 -c 'import json,sys; print(json.load(sys.stdin)["backups"][0]["path"])' 2>/dev/null)
+    echo "FUSION-T3: DELETE-GUARD only=$(adm backup delete "$t3p" 2>&1 | grep -c 'egyetlen mentés') outside=$(adm backup delete /data/etc 2>&1 | grep -c 'csak a ')"
     # a .fupd a telepítő pendrive-ról (FUSION_IPAY) — mintha a felhasználó a Letöltésekbe másolta volna
     ip=$(blkid -t PARTLABEL=FUSION_IPAY -o device | head -n 1); mkdir -p /data/import/inst; mount -o ro "$ip" /data/import/inst
     fu=$(ls /data/import/inst/*.fupd | head -n 1)

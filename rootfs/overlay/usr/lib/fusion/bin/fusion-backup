@@ -5,6 +5,8 @@
     fusion-backup create <kötet>        mentés a <kötet>/FusionOS-mentes/ mappába (a kötet: /run/media/…)
     fusion-backup auto-get              az automatikus mentés beállítása és a legutóbbi automatikus mentés (JSON)
     fusion-backup auto-set on|off [<db>] automatikus mentés a Tárhelyre (Adatlemez) hetente; <db>: ennyi marad (4)
+    fusion-backup delete <mentés>       egy mentés törlése (a list `path` értéke; minden darabja és az .info.json);
+                                        az egyetlen meglévő mentés nem törölhető
     fusion-backup auto [--most]         (a fusion-backup-auto.timer hívja naponta) ha be van kapcsolva és az utolsó
                                         mentés 7 napnál régebbi (--most: mindenképp), ment a Tárhelyre, a régi
                                         automatikus mentésekből a beállított számú marad; értesítést küld
@@ -332,6 +334,23 @@ def remove_backup(b):
         pass
 
 
+def cmd_delete(path):
+    """egy mentés törlése — csak a csatolt kötetek FusionOS-mentes mappájában talált, teljes mentés"""
+    want = os.path.realpath(path)
+    allb = [b for _, mp, _, _ in media_mounts() for b in backups_in(mp)]
+    hit = [b for b in allb if os.path.realpath(b["path"]) == want]
+    if not hit:
+        raise BackupError(f"nincs ilyen mentés: {path}")
+    if len(allb) == 1:
+        raise BackupError("ez az egyetlen mentés — előbb készüljön egy újabb, utána törölhető")
+    b = hit[0]
+    remove_backup(b)
+    left = [p for p in b.get("parts", []) + [b["path"] + ".info.json"] if os.path.exists(p)]
+    if left:
+        raise BackupError("nem minden darab törölhető: " + ", ".join(os.path.basename(p) for p in left))
+    say(f"kész: törölve {os.path.basename(b['path'])} ({b.get('date', '')[:10]}, {b.get('bytes', 0) // (1 << 20)} MB)")
+
+
 def cmd_auto(force=False):
     c = auto_conf()
     if not c["enabled"] and not force:
@@ -376,6 +395,8 @@ def main(argv):
             if not shutil.which("zstd"):
                 raise BackupError("hiányzik a zstd")
             cmd_create(argv[1])
+        elif len(argv) == 2 and argv[0] == "delete":
+            cmd_delete(argv[1])
         elif argv == ["auto-get"]:
             cmd_auto_get()
         elif len(argv) in (2, 3) and argv[0] == "auto-set":

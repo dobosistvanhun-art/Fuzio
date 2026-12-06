@@ -12,6 +12,7 @@ SettingsPage {
     property var job: ({ running: false, lines: [], rc: null, title: "" })
     property string chosen: ""
     property string msg: ""
+    property string askDelete: ""       // a törlésre kijelölt mentés (második kattintás törli)
     property var auto: ({ enabled: false, keep: 4, target: "", targetError: "", last: null, lastText: "", days: 7, error: "" })
     function setKeep(n) { var e = settings.backupAutoSet(p.auto.enabled === true, n); p.msg = e ? "hiba: " + e : "" }
     busy: job.running
@@ -124,7 +125,18 @@ SettingsPage {
             model: p.s.backups
             InfoRow { icon: "archive-in"; label: modelData.when
                       value: "Fúzió " + modelData.version + "   ·   " + modelData.sizeText + "   ·   " + modelData.volume.replace("/run/media/fusion/", "") +
-                             (modelData.parts.length > 1 ? "   ·   " + modelData.parts.length + " darab" : "") }
+                             (modelData.parts.length > 1 ? "   ·   " + modelData.parts.length + " darab" : "")
+                      // törlés két lépésben: „Törlés…” → „Biztosan törlöd?” (az egyetlen mentés nem törölhető)
+                      FButton { visible: p.askDelete === modelData.path; text: "Mégse"; flat: true; onClicked: p.askDelete = "" }
+                      FButton { text: p.askDelete === modelData.path ? "Biztosan törlöd?" : "Törlés…"; danger: p.askDelete === modelData.path
+                                enabled: !p.job.running && p.s.backups.length > 1
+                                tip: p.s.backups.length > 1 ? "a mentés végleges törlése a kötetről" : "az egyetlen mentés nem törölhető"
+                                onClicked: {
+                                    if (p.askDelete !== modelData.path) { p.askDelete = modelData.path; return }
+                                    p.askDelete = ""
+                                    var e = settings.backupDelete(modelData.path)
+                                    p.msg = e ? "hiba: " + e : ""
+                                } } }
         }
         InfoRow { visible: p.s.backups.length === 0; label: "—"; value: "a csatolt köteteken nincs Fúzió-mentés" }
     }

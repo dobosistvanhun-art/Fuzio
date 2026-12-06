@@ -65,6 +65,13 @@ class BackupMixin:
         return self._job("DATA mentése", [mountpoint], kind="backup", cmd=("sudo", "-n", ui.ADMIN, "backup", "create"),
                          app="Mentés", icon="archive-in", okpat="^kész")
 
+    @pyqtSlot(str, result=str)
+    def backupDelete(self, path):
+        rc, out = ui.admin("backup", "delete", path, timeout=300)
+        self.backupRefresh()
+        self.backupAutoRefresh()
+        return "" if rc == 0 else (out.strip().splitlines() or ["ismeretlen hiba"])[-1].replace("fusion-admin: ", "").replace("fusion-backup: ", "")
+
     @pyqtSlot()
     def backupJobWatch(self):
         if self._job_state("backup")["running"]:

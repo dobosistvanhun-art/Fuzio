@@ -9,6 +9,16 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-06 — 0.0.83: mentés törlése
+- István kérése: a régi (2026-10-31, kézi, 21,2 GB) mentést törölni a Tárhelyről — eddig nem lehetett (root fájl,
+  az automatikus ritkítás csak az automatikus mentésekhez nyúl).
+- `fusion-backup delete <mentés>` (csak a csatolt kötetek listázott, teljes mentése; az egyetlen nem törölhető),
+  `fusion-admin backup delete` (útvonal: `$MEDIA/<kötet>/FusionOS-mentes/fusion-data-…`), Beállítások: `backupDelete`
+  slot, `BackupPage.qml`: „Törlés…” → „Biztosan törlöd?” / Mégse. Önteszt: `FUSION-T3: DELETE-GUARD only=1 outside=1`.
+- Próba (felhőben): ideiglenes tmpfs-köteten két mentéssel a törlés, az egyetlen védelme, nem létező útvonal; az
+  admin útvonal-szűrője (`..`, mappán kívül); a Beállítások öntesztje (QML, slotok). **Nem próbált:** rendszerkép,
+  QEMU-teszt, a ZBookon a törlés.
+
 ## 2026-12-03 — 0.0.82: zram + earlyoom; DOS-játékok (fusion-dos)
 - Ok: a SolidCraft fordítása a ZBookon (15 GB, swap nélkül) OOM-ölést, majd lefagyást okozott (a SolidCraft
   `fuzio-build.sh` javítva: `abb409c169`, `df6a59386e` — 2 párhuzamos feladat). István kérte a zramot a Fúzióba.

@@ -216,6 +216,7 @@ _test_installer() {
     # T3: mentés és telepítő pendrive a futó Fúzióból; indítás az új pendrive-ról; új telepítés a mentésből
     _check "$log" "FUSION-T3: BACKUP rc=0 .*complete=True" "DATA mentése egy külső lemezre (fusion-backup)" || ok_run=0
     _check "$log" "FUSION-T3: LIST targets=[1-9] backups=1" "a mentés a listában" || ok_run=0
+    _check "$log" "FUSION-T3: DELETE-GUARD only=1 outside=1" "mentés törlése: az egyetlen és a mappán kívüli nem" || ok_run=0
     _check "$log" "FUSION-T3: MEDIA rc=0 .*parts=FUSION_IESP,FUSION_ISYS,FUSION_IPAY guard=1" "telepítő pendrive a Fúzióból (.fupd-ből), gépelt megerősítéssel" || ok_run=0
     _check "$log" "FUSION-T3: BOOTNEXT ok" "indítás az új telepítő pendrive-ról (UEFI BootNext)" || ok_run=0
     _check "$log" "FUSION-T3: MEDIA-BOOT FUSIONMEDIA" "a Fúzióban készült telepítő pendrive elindul" || ok_run=0
