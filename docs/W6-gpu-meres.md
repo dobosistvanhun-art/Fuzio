@@ -13,7 +13,7 @@ A háttér és az elemzés: a projekt `Alaprendszer-vizsgalat.md` dokumentumána
 | `hardware/profiles/85-nvidia-nouveau.profile` | `vulkan.max = mesa` (volt: `none`) |
 | `hardware/profiles/10-nvidia-kepler-470.profile` | `session.vk_icd = nvidia_icd.json` |
 | `rootfs/overlay/usr/lib/fusion/session/xinitrc` | ha a profil ICD-t ír elő: `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` erre, `NODEVICE_SELECT=1` |
-| `fusion-admin gpu pstate list \| set <szint>\|auto` | a Nouveau órajel-szintje (debugfs); csak Nouveau mellett; a legfelső szint tiltva |
+| `fusion-admin gpu pstate list \| set <szint>\|auto` | a Nouveau órajel-szintje (debugfs); csak Nouveau mellett; a legfelső szint 0.0.85 óta csak `… lefagyhat` megerősítéssel |
 | `fusion-gpumeasure` (`/usr/lib/fusion/bin`, `/usr/bin`) | a mérőprogram |
 | `fusion-selftest`, `build/steps/test.sh` | `FUSION-GPU: CHECK rc=0 lines=…  icd=…` |
 | `tests/hwprobe-test.sh` | új eset: Nouveau → `mesa`, 470 → csak `nvidia_icd.json` |
@@ -24,8 +24,11 @@ látja, amit eddig. A többi profil (Intel, VM, általános) a lavapipe-ot is l�
 most szoftveres Vulkan van (lassú, de működik).
 
 **Az órajel-szint:** a Kepler Nouveau alatt a legalacsonyabb órajelen indul. A `fusion-admin gpu pstate` a
-`/sys/kernel/debug/dri/<n>/pstate` fájlt írja. A legfelső szint (a K1100M-en várhatóan `0f`) túlmelegedést,
-lefagyást okozhat, ezért nem állítható be. A beállítás az újraindításig él. Ha a Secure Boot miatt a kernel lezárt
+`/sys/kernel/debug/dri/<n>/pstate` fájlt írja. A legfelső szint (a K1100M-en `0f`: 405–705 MHz mag, 2800 MHz
+memória) a 0.0.84-ben tiltva volt, a 0.0.85 óta csak megerősítéssel állítható
+(`gpu pstate set 0f lefagyhat`, a mérőprogramban `--pstate 0f --risky`). Indok: ezen a szinten a Nouveau a GDDR5
+memória órajelét is átállítja, ami Keplernél nem mindig sikerül, és a kép megfagyhat. Túlmelegedés nem várható:
+a 470 a mérés szerint végig ezen a memóriasebességen fut (nvidia-smi: 1400 MHz = 2800 effektív), 62 °C-on. A beállítás az újraindításig él. Ha a Secure Boot miatt a kernel lezárt
 (lockdown), a debugfs nem érhető el; ezt a parancs kiírja.
 
 ## Ellenőrzés a ZBookon
@@ -52,7 +55,20 @@ A gép töltőn legyen (az akku-mérés kivétel), a Terminálban:
    fusion-gpumeasure --no-bench --no-manual --battery 30
    ```
 
-Az eredmények: `/data/fusion/gpumeasure-<profil>[-p<szint>]-<idő>.txt`. Ezeket kell összevetni (vagy elküldeni).
+Az eredmények: a saját mappában, `~/gpumeasure-<profil>[-p<szint>]-<idő>.txt` (a `/data/fusion` a felhasználónak nem írható). Ezeket kell összevetni (vagy elküldeni).
+
+## Eredmények a ZBookon (2026-12-15, 0.0.84)
+
+| | 470 | Nouveau `07` | Nouveau `0a` |
+|---|---|---|---|
+| glmark2 (OpenGL) | 1727 | 492 (28%) | 1037 (60%) |
+| vkmark (Vulkan) | 1718 | 245 (14%) | 442 (26%) |
+| GPU-csúcshőfok | 62 °C | 54 °C | 63 °C |
+| LightBurn, Firefox (4K is), ablakok, altatás | rendben | rendben | rendben |
+| SolidCraft (henger palástja) | **szétesik** | hibátlan | hibátlan |
+
+A SolidCraft rajzhibája a 470-hez kötődik (Nouveau alatt ugyanaz a modell hibátlan). Akku-mérés: István szerint nem
+releváns (töltőn használja). Következő: `--pstate 0f --risky` (0.0.85).
 
 ## Mit nézünk a döntéshez
 

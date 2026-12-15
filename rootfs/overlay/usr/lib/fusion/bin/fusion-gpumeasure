@@ -10,8 +10,7 @@
                                            a végén a kézi kérdések (LightBurn, SolidCraft, videó, altatás)
 
 Mindhárom úton ugyanígy kell futtatni (az indítómenüből): a szokásos 470-es Fúzió; „mérés: Nouveau”; „mérés: Nouveau”
-+ --pstate 0a. Az eredmény a képernyőre és a /data/fusion/gpumeasure-<profil>-<idő>.txt fájlba kerül (ha az nem
-írható: a saját mappába). A mérés alatt ne nyúlj a géphez; a tesztablakok maguktól bezáródnak.
++ --pstate 0a. Az eredmény a képernyőre és a ~/gpumeasure-<profil>-<idő>.txt fájlba kerül. A mérés alatt ne nyúlj a géphez; a tesztablakok maguktól bezáródnak.
 """
 import argparse
 import glob
@@ -332,7 +331,7 @@ MANUAL = [
     ("LightBurn", "Nyisd meg a LightBurnt, egy rajzon nagyíts, mozgasd a vásznat. Sima, hibátlan a rajz?"),
     ("SolidCraft", "Nyiss meg egy modellt a SolidCraftban, forgasd, nagyíts. Sima, hibátlan a rajz?"),
     ("Firefox-videó", "Firefoxban egy 1080p videó (pl. YouTube) 1 percig. Akadás, képtörés nélkül megy?"),
-    ("Ablakok", "Mozgass, méretezz ablakokat, nyisd meg a Start menüt. Villogás, képtörés, lassulás?"),
+    ("Ablakok", "Mozgass, méretezz ablakokat, nyisd meg a Start menüt. Rendben van (nincs villogás, képtörés, lassulás)?"),
     ("Külső kijelző", "Ha van kéznél: dugd be a külső monitort. Felismeri, jó a felbontás? (ha nincs: hagyd üresen)"),
     ("Altatás", "Utoljára: csukd le a fedelet (vagy Start menü → Altatás), várj 20 mp-et, ébreszd fel. "
                 "Visszajött a kép, épek a nyitott programok? (a kérdés megvárja)"),
@@ -402,6 +401,8 @@ def main():
     ap = argparse.ArgumentParser(prog="fusion-gpumeasure", description="a grafikus út mérése (OpenGL, Vulkan, hőfok, akku)")
     ap.add_argument("--check", action="store_true", help="csak az állapot (gyors)")
     ap.add_argument("--pstate", metavar="SZINT", help="Nouveau órajel-szint a mérés előtt (pl. 0a; auto)")
+    ap.add_argument("--risky", action="store_true",
+                    help="a legfelső szint (pl. 0f) is: a kép megfagyhat — előtte ments el mindent")
     ap.add_argument("--quick", action="store_true", help="rövidebb glmark2 (9 jelenet, 5 s)")
     ap.add_argument("--battery", type=int, metavar="PERC", help="akku-fogyasztás üresjáratban, PERC percig (töltő nélkül)")
     ap.add_argument("--no-manual", action="store_true", help="a kézi kérdések nélkül")
@@ -418,7 +419,11 @@ def main():
     if a.pstate:
         if driver_kind() != "nouveau":
             sys.exit("fusion-gpumeasure: órajel-szint csak a Nouveau driverrel állítható (indítás: „mérés: Nouveau”)")
-        rc, out = sh(ADMIN + ["gpu", "pstate", "set", a.pstate], timeout=20)
+        if a.risky:
+            print(f"FIGYELEM: a(z) {a.pstate} szint a képet megfagyaszthatja (akkor: hosszú gombnyomás, újraindítás).\n"
+                  "Ments el és zárj be mindent. Indul 10 másodperc múlva — megszakítás: Ctrl+C", flush=True)
+            time.sleep(10)
+        rc, out = sh(ADMIN + ["gpu", "pstate", "set", a.pstate] + (["lefagyhat"] if a.risky else []), timeout=20)
         log.append(f"$ fusion-admin gpu pstate set {a.pstate}\n{out}")
         if rc != 0:
             sys.exit(f"fusion-gpumeasure: az órajel nem állítható:\n{out.strip()}")

@@ -9,6 +9,19 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-15 — 0.0.85: a 0.0.84 mérései; a legfelső Nouveau-órajel megerősítéssel
+- ZBookos mérés (0.0.84): 470 → glmark2 1727, vkmark 1718, 62 °C; Nouveau `07` → 492 / 245; Nouveau `0a` → 1037 / 442,
+  63 °C. LightBurn, Firefox (4K is), ablakok, altatás mindhárom úton rendben. **A SolidCraft hengerpalástja csak a
+  470-nel esik szét**, Nouveau alatt hibátlan (a korábbi „ronda henger” hibák valószínűleg a 470-hez kötődnek).
+  Akku-mérés: István szerint nem releváns.
+- A `0f` (2800 MHz memória) a 470 saját memóriasebessége; a kockázat a GDDR5 átállítása (fagyás), nem a hő. Ezért
+  `fusion-admin gpu pstate set 0f lefagyhat` (előtte `sync`), `fusion-gpumeasure --pstate 0f --risky`.
+  A mérő „Ablakok” kérdése egyértelmű lett (az eddigi „n” = rendben).
+- Próba (felhőben): hamis debugfs-fán a megerősítés nélküli / rossz szavas elutasítás, a `0f lefagyhat` beírás;
+  `hwprobe-test.sh` 40/40. **Nem próbált:** ZBook, build.
+- Nyitott: a `0f` mérése → döntés (István lehetőségei: marad a 470 / Nouveau az alap `0a`-val vagy `0f`-fel, a 470
+  tartalék).
+
 ## 2026-12-15 — 0.0.84: GPU-mérés — Nouveau + NVK a 470 mellett
 - István kérése: vizsgáljuk meg a 470 leváltását Nouveau + NVK-ra. Döntés: **most nincs csere**, előbb mérés
   (elemzés: a projekt `Alaprendszer-vizsgalat.md` 7. fejezete). Alapból a 470 indul, a Nouveau a „mérés: Nouveau”
