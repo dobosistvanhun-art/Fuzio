@@ -207,6 +207,7 @@ ln -sf /usr/lib/fusion/desktop/games/dos/fusion_dos.py "$R/usr/bin/fusion-dos"
 ln -sf /usr/lib/fusion/desktop/installer/fusion_installer_app.py "$R/usr/bin/fusion-installer"
 ln -sf /usr/lib/fusion/desktop/ai/fusion_ai_app.py "$R/usr/bin/fusion-ai"
 ln -sf /usr/lib/fusion/bin/fusion-report "$R/usr/bin/fusion-report"
+ln -sf /usr/lib/fusion/bin/fusion-gpumeasure "$R/usr/bin/fusion-gpumeasure"
 ln -sf /usr/lib/fusion/bin/fusion-fonts "$R/usr/bin/fusion-fonts"
 # hang: a PipeWire felhasználói szolgáltatásai (foglalat-indítás) minden felhasználónak
 in_root systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true

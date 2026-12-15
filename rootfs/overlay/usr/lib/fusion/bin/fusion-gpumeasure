@@ -1,0 +1,457 @@
+#!/usr/bin/python3
+"""Fúzió — fusion-gpumeasure: a grafikus út mérése (0.0.84; döntés előtt: 470-es NVIDIA vagy Nouveau + NVK)
+
+    fusion-gpumeasure --check              gyors állapot: profil, driver, OpenGL- és Vulkan-eszköz, órajel-szintek,
+                                           hőfok, tápellátás (pár másodperc, a selftest is ezt hívja)
+    fusion-gpumeasure [--pstate <szint>]   a teljes mérés (~8 perc): glmark2 (OpenGL) és vkmark (Vulkan) 1280×720-ban,
+                      [--quick]            közben hőfok- és órajel-figyelés; --pstate: előtte a Nouveau órajel-szintje
+                      [--battery <perc>]   (fusion-admin gpu pstate set; pl. 0a); --quick: rövidebb glmark2;
+                      [--no-manual]        --battery: <perc> percig akkuról, üresjáratban a fogyasztás (W);
+                                           a végén a kézi kérdések (LightBurn, SolidCraft, videó, altatás)
+
+Mindhárom úton ugyanígy kell futtatni (az indítómenüből): a szokásos 470-es Fúzió; „mérés: Nouveau”; „mérés: Nouveau”
++ --pstate 0a. Az eredmény a képernyőre és a /data/fusion/gpumeasure-<profil>-<idő>.txt fájlba kerül (ha az nem
+írható: a saját mappába). A mérés alatt ne nyúlj a géphez; a tesztablakok maguktól bezáródnak.
+"""
+import argparse
+import glob
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+ADMIN = ["sudo", "-n", "/usr/lib/fusion/bin/fusion-admin"]
+SIZE = "1280x720"
+
+
+def sh(cmd, timeout=60, env=None):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, errors="replace")
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return 124, out + f"\n(időtúllépés: {timeout} s)"
+    except OSError as e:
+        return 127, str(e)
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+# --- állapot -----------------------------------------------------------------------------------------------------
+def display_env():
+    env = {}
+    for line in read("/run/fusion/hardware/display.env").splitlines():
+        k, sep, v = line.partition("=")
+        if not sep:
+            continue
+        try:
+            parts = shlex.split(v)
+        except ValueError:
+            parts = [v]
+        env[k] = parts[0] if parts else ""
+    return env
+
+
+def os_version():
+    for line in read("/etc/os-release").splitlines():
+        if line.startswith("PRETTY_NAME="):
+            return line.split("=", 1)[1].strip('"')
+    return "?"
+
+
+def modules():
+    loaded = {l.split()[0] for l in read("/proc/modules").splitlines() if l.strip()}
+    return [m for m in ("nvidia", "nvidia_drm", "nouveau", "i915", "amdgpu", "radeon") if m in loaded]
+
+
+def driver_kind():
+    mods = modules()
+    if "nouveau" in mods:
+        return "nouveau"
+    if "nvidia" in mods:
+        return "nvidia"
+    return mods[0] if mods else "egyéb"
+
+
+def gl_info():
+    rc, out = sh(["glxinfo", "-B"], timeout=20)
+    info = {}
+    for key, pat in (("renderer", r"OpenGL renderer string:\s*(.+)"),
+                     ("version", r"OpenGL version string:\s*(.+)"),
+                     ("core", r"OpenGL core profile version string:\s*(.+)"),
+                     ("accelerated", r"Accelerated:\s*(\S+)"),
+                     ("memory", r"Video memory:\s*(.+)"),
+                     ("dedicated", r"Dedicated video memory:\s*(.+)")):
+        m = re.search(pat, out)
+        if m:
+            info[key] = m.group(1).strip()
+    if not info:
+        info["hiba"] = out.strip().splitlines()[-1] if out.strip() else f"glxinfo rc={rc}"
+    return info
+
+
+def vk_info():
+    rc, out = sh(["vulkaninfo", "--summary"], timeout=30)
+    devs, cur = [], None
+    for line in out.splitlines():
+        m = re.match(r"\s*(apiVersion|driverName|driverInfo|deviceName|deviceType|driverVersion)\s*=\s*(.+)", line)
+        if not m:
+            continue
+        if m.group(1) == "apiVersion":
+            cur = {}
+            devs.append(cur)
+        if cur is not None:
+            cur[m.group(1)] = m.group(2).strip()
+    if not devs:
+        tail = out.strip().splitlines()[-3:] if out.strip() else [f"vulkaninfo rc={rc}"]
+        return [{"hiba": " | ".join(tail)}]
+    return devs
+
+
+def pstate():
+    if driver_kind() != "nouveau":
+        return None
+    rc, out = sh(ADMIN + ["gpu", "pstate", "list"], timeout=20)
+    return out.strip() if out.strip() else f"(fusion-admin rc={rc})"
+
+
+def nvidia_smi():
+    if not shutil.which("nvidia-smi") or driver_kind() != "nvidia":
+        return {}
+    rc, out = sh(["nvidia-smi", "--query-gpu=temperature.gpu,clocks.gr,clocks.mem,power.draw,pstate",
+                  "--format=csv,noheader,nounits"], timeout=10)
+    if rc != 0:
+        return {}
+    p = [x.strip() for x in out.strip().splitlines()[0].split(",")] if out.strip() else []
+    keys = ("gpu_temp", "core_mhz", "mem_mhz", "power_w", "pstate")
+    return {k: v for k, v in zip(keys, p) if v and "N/A" not in v and "Not Supported" not in v}
+
+
+def hwmon():
+    """GPU- és CPU-hőfok °C-ban a hwmon-ból (nouveau, coretemp, k10temp, amdgpu), plusz a nvidia-smi"""
+    t = {}
+    for d in glob.glob("/sys/class/hwmon/hwmon*"):
+        name = read(os.path.join(d, "name"))
+        vals = []
+        for f in glob.glob(os.path.join(d, "temp*_input")):
+            try:
+                vals.append(int(read(f, "0")) / 1000.0)
+            except ValueError:
+                pass
+        if not vals:
+            continue
+        if name in ("nouveau", "amdgpu", "radeon"):
+            t["gpu_temp"] = max(vals)
+        elif name in ("coretemp", "k10temp", "zenpower"):
+            t["cpu_temp"] = max(vals)
+    smi = nvidia_smi()
+    for k, v in smi.items():
+        try:
+            t[k] = float(v)
+        except ValueError:
+            t[k] = v
+    return t
+
+
+def power_supply():
+    """(töltőn van-e, akku energiája Wh-ban, akku teljesítménye W-ban, teljes kapacitás Wh)"""
+    ac, energy, power, full = None, None, None, None
+    for d in glob.glob("/sys/class/power_supply/*"):
+        typ = read(os.path.join(d, "type"))
+        if typ == "Mains":
+            ac = read(os.path.join(d, "online")) == "1" or bool(ac)
+        elif typ == "Battery":
+            def num(n):
+                try:
+                    return int(read(os.path.join(d, n), ""))
+                except ValueError:
+                    return None
+            v = num("voltage_now")
+            e, ef, p = num("energy_now"), num("energy_full"), num("power_now")
+            if e is None and num("charge_now") is not None and v:
+                e = num("charge_now") * v / 1e6
+                ef = (num("charge_full") or 0) * v / 1e6
+            if p is None and num("current_now") is not None and v:
+                p = num("current_now") * v / 1e6
+            if e is not None:
+                energy = (energy or 0) + e / 1e6
+                full = (full or 0) + (ef or 0) / 1e6
+            if p is not None:
+                power = (power or 0) + p / 1e6
+    return ac, energy, power, full
+
+
+class Sampler(threading.Thread):
+    """2 másodpercenként hőfok és (nvidia) órajel — a tesztek alatti csúcsértékekhez"""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.stop = threading.Event()
+        self.samples = []
+
+    def run(self):
+        while not self.stop.is_set():
+            self.samples.append((time.time(), hwmon()))
+            self.stop.wait(2.0)
+
+    def peak(self, since):
+        out = {}
+        for ts, s in self.samples:
+            if ts < since:
+                continue
+            for k, v in s.items():
+                if isinstance(v, float):
+                    out[k] = max(out.get(k, v), v)
+        return out
+
+
+def fmt_temps(t):
+    parts = []
+    for k, label, unit in (("gpu_temp", "GPU", "°C"), ("cpu_temp", "CPU", "°C"), ("core_mhz", "mag", " MHz"),
+                           ("mem_mhz", "memória", " MHz"), ("power_w", "GPU-fogyasztás", " W")):
+        if k in t and isinstance(t[k], float):
+            parts.append(f"{label} {t[k]:.0f}{unit}")
+    return ", ".join(parts) if parts else "nincs adat"
+
+
+def status_lines():
+    env = display_env()
+    L = [f"Rendszer:     {os_version()}, kernel {os.uname().release}",
+         f"Profil:       {env.get('FUSION_DISPLAY_PROFILE', '?')} — {env.get('FUSION_DISPLAY_PROFILE_NAME', '')}",
+         f"Modulok:      {' '.join(modules()) or '-'}"
+         + (f" (nvidia {read('/sys/module/nvidia/version')})" if "nvidia" in modules() else "")]
+    gl = gl_info()
+    if "hiba" in gl:
+        L.append(f"OpenGL:       HIBA — {gl['hiba']}")
+    else:
+        L.append(f"OpenGL:       {gl.get('renderer', '?')} | {gl.get('version', '?')}"
+                 + (f" | core {gl['core']}" if "core" in gl else "")
+                 + (f" | gyorsított: {gl['accelerated']}" if "accelerated" in gl else ""))
+        mem = gl.get("dedicated") or gl.get("memory")
+        if mem:
+            L.append(f"Videómemória: {mem}")
+    for d in vk_info():
+        if "hiba" in d:
+            L.append(f"Vulkan:       nincs eszköz — {d['hiba']}")
+        else:
+            L.append(f"Vulkan:       {d.get('deviceName', '?')} ({d.get('deviceType', '?').replace('PHYSICAL_DEVICE_TYPE_', '').lower()}) | API {d.get('apiVersion', '?')}"
+                     f" | {d.get('driverName', '?')} {d.get('driverInfo', '')}".rstrip())
+    vk = os.environ.get("VK_DRIVER_FILES") or os.environ.get("VK_ICD_FILENAMES")
+    if vk:
+        L.append(f"Vulkan ICD:   csak {vk} (session.vk_icd)")
+    ps = pstate()
+    if ps is not None:
+        L.append("Órajel-szintek (Nouveau pstate):")
+        L += ["    " + l for l in ps.splitlines()]
+    L.append(f"Hőfok most:   {fmt_temps(hwmon())}")
+    ac, energy, power, full = power_supply()
+    if ac is not None or energy is not None:
+        L.append("Táp:          " + ("töltőn" if ac else "akkuról" if ac is False else "?")
+                 + (f", akku {energy:.1f}/{full:.1f} Wh" if energy is not None and full else "")
+                 + (f", {power:.1f} W" if power else ""))
+    return L
+
+
+# --- tesztek -----------------------------------------------------------------------------------------------------
+def glmark(quick, log):
+    if not shutil.which("glmark2"):
+        return {"name": "glmark2 (OpenGL)", "error": "a glmark2 nincs a képben"}
+    cmd = ["glmark2", "--size", SIZE]
+    if quick:
+        for b in ("build:use-vbo=true", "texture:texture-filter=linear", "shading:shading=phong",
+                  "bump:bump-render=normals", "effect2d", "desktop:effect=blur", "jellyfish", "terrain", "refract"):
+            cmd += ["-b", b + ":duration=5.0"]
+    t0 = time.time()
+    rc, out = sh(cmd, timeout=900)
+    log.append("$ " + " ".join(shlex.quote(c) for c in cmd) + f"\n{out}")
+    m = re.search(r"glmark2 Score:\s*(\d+)", out)
+    scenes = re.findall(r"^\[(\w+)\]\s*(.*?):\s*FPS:\s*(\d+)", out, re.M)
+    r = {"name": "glmark2 (OpenGL)", "secs": time.time() - t0, "rc": rc, "scenes": scenes}
+    if m:
+        r["score"] = int(m.group(1))
+    else:
+        r["error"] = (out.strip().splitlines() or [f"rc={rc}"])[-1]
+    return r
+
+
+def vkmark(log):
+    if not shutil.which("vkmark"):
+        return {"name": "vkmark (Vulkan)", "error": "a vkmark nincs a képben"}
+    tried = []
+    for mode in ("immediate", "mailbox", "fifo"):
+        cmd = ["vkmark", "--size", SIZE, "--present-mode", mode]
+        t0 = time.time()
+        rc, out = sh(cmd, timeout=900)
+        log.append("$ " + " ".join(cmd) + f"\n{out}")
+        m = re.search(r"vkmark Score:\s*(\d+)", out)
+        if m:
+            scenes = re.findall(r"^\[(\w+)\]\s*(.*?):\s*FPS:\s*(\d+)", out, re.M)
+            return {"name": "vkmark (Vulkan)", "score": int(m.group(1)), "secs": time.time() - t0, "rc": rc,
+                    "scenes": scenes, "mode": mode + (" (60 Hz-re korlátozva)" if mode == "fifo" else "")}
+        tried.append(f"{mode}: " + ((out.strip().splitlines() or [f"rc={rc}"])[-1]))
+    return {"name": "vkmark (Vulkan)", "error": " / ".join(tried)}
+
+
+def battery(minutes, log):
+    ac, e0, _, full = power_supply()
+    if e0 is None:
+        return {"error": "nincs akku-adat (/sys/class/power_supply)"}
+    if ac:
+        return {"error": "a gép töltőn van — húzd ki a töltőt, és indítsd újra a --battery mérést"}
+    print(f"Akku-mérés: {minutes} perc üresjárat (ne nyúlj a géphez; a kijelző bekapcsolva marad)…", flush=True)
+    t0, watts = time.time(), []
+    end = t0 + minutes * 60
+    while time.time() < end:
+        time.sleep(min(15, max(0.0, end - time.time())))
+        ac, e, p, _ = power_supply()
+        if ac:
+            return {"error": "közben töltőre került a gép — a mérés érvénytelen"}
+        if p:
+            watts.append(p)
+        print(f"   {int(time.time() - t0) // 60:2d} perc: {e:.2f} Wh" + (f", {p:.1f} W" if p else ""), flush=True)
+    _, e1, _, _ = power_supply()
+    hours = (time.time() - t0) / 3600.0
+    avg = (e0 - e1) / hours if hours > 0 and e1 is not None else None
+    r = {"minutes": minutes, "used_wh": e0 - (e1 or e0), "avg_w": avg,
+         "sensor_w": sum(watts) / len(watts) if watts else None, "full_wh": full}
+    log.append(f"akku: {r}")
+    return r
+
+
+MANUAL = [
+    ("LightBurn", "Nyisd meg a LightBurnt, egy rajzon nagyíts, mozgasd a vásznat. Sima, hibátlan a rajz?"),
+    ("SolidCraft", "Nyiss meg egy modellt a SolidCraftban, forgasd, nagyíts. Sima, hibátlan a rajz?"),
+    ("Firefox-videó", "Firefoxban egy 1080p videó (pl. YouTube) 1 percig. Akadás, képtörés nélkül megy?"),
+    ("Ablakok", "Mozgass, méretezz ablakokat, nyisd meg a Start menüt. Villogás, képtörés, lassulás?"),
+    ("Külső kijelző", "Ha van kéznél: dugd be a külső monitort. Felismeri, jó a felbontás? (ha nincs: hagyd üresen)"),
+    ("Altatás", "Utoljára: csukd le a fedelet (vagy Start menü → Altatás), várj 20 mp-et, ébreszd fel. "
+                "Visszajött a kép, épek a nyitott programok? (a kérdés megvárja)"),
+]
+
+
+def manual():
+    if not sys.stdin.isatty():
+        return [("kézi kérdések", "kihagyva (nem terminálból fut)")]
+    print("\nKézi ellenőrzés — válasz: i (igen, rendben) / n (nem) + megjegyzés; Enter: kihagyva\n", flush=True)
+    out = []
+    for name, q in MANUAL:
+        try:
+            a = input(f"{name}: {q}\n> ").strip()
+        except EOFError:
+            break
+        out.append((name, a or "kihagyva"))
+    return out
+
+
+# --- jelentés ----------------------------------------------------------------------------------------------------
+def report(status, set_ps, tests, peaks, batt, answers):
+    L = ["Fúzió — GPU-mérés (fusion-gpumeasure)", time.strftime("%Y-%m-%d %H:%M"), ""] + status
+    if set_ps:
+        L.append(f"Beállított órajel-szint: {set_ps}")
+    L.append("")
+    for t in tests:
+        if t.get("error"):
+            L.append(f"{t['name']}: HIBA — {t['error']}")
+            continue
+        L.append(f"{t['name']}: pontszám {t['score']}" + (f", present mode: {t['mode']}" if t.get("mode") else "")
+                 + f", {t['secs']:.0f} s; csúcs közben: {fmt_temps(peaks.get(t['name'], {}))}")
+        for scene, opts, fps in t.get("scenes", []):
+            opts = re.sub(r"duration=[0-9.]+", "", opts).strip().strip(":") or "<default>"
+            L.append(f"    {scene:<12} {opts[:48]:<48} {fps:>6} FPS")
+    if batt is not None:
+        L.append("")
+        if batt.get("error"):
+            L.append(f"Akku: {batt['error']}")
+        else:
+            est = (f", becsült üzemidő teljes akkuval: {batt['full_wh'] / batt['avg_w']:.1f} óra"
+                   if batt.get("avg_w") and batt.get("full_wh") else "")
+            L.append(f"Akku ({batt['minutes']} perc üresjárat): {batt['used_wh']:.2f} Wh fogyott"
+                     + (f", átlag {batt['avg_w']:.1f} W" if batt.get("avg_w") else "")
+                     + (f" (az akku saját jelzése: {batt['sensor_w']:.1f} W)" if batt.get("sensor_w") else "") + est)
+    if answers:
+        L.append("")
+        L.append("Kézi ellenőrzés:")
+        L += [f"    {n:<14} {a}" for n, a in answers]
+    return "\n".join(L)
+
+
+def save(text, log, tag):
+    for d in ("/data/fusion", os.path.expanduser("~")):
+        try:
+            os.makedirs(d, exist_ok=True)
+            fn = os.path.join(d, time.strftime(f"gpumeasure-{tag}-%Y%m%d-%H%M.txt"))
+            with open(fn, "w") as f:
+                f.write(text + "\n\n--- napló ---\n" + "\n".join(log) + "\n")
+            return fn
+        except OSError:
+            continue
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="fusion-gpumeasure", description="a grafikus út mérése (OpenGL, Vulkan, hőfok, akku)")
+    ap.add_argument("--check", action="store_true", help="csak az állapot (gyors)")
+    ap.add_argument("--pstate", metavar="SZINT", help="Nouveau órajel-szint a mérés előtt (pl. 0a; auto)")
+    ap.add_argument("--quick", action="store_true", help="rövidebb glmark2 (9 jelenet, 5 s)")
+    ap.add_argument("--battery", type=int, metavar="PERC", help="akku-fogyasztás üresjáratban, PERC percig (töltő nélkül)")
+    ap.add_argument("--no-manual", action="store_true", help="a kézi kérdések nélkül")
+    ap.add_argument("--no-bench", action="store_true", help="a glmark2 és a vkmark nélkül (pl. csak akku-mérés)")
+    a = ap.parse_args()
+    if a.check:
+        print("\n".join(status_lines()))
+        return 0
+    if not os.environ.get("DISPLAY"):
+        sys.exit("fusion-gpumeasure: a Fúzió Desktopban (grafikus munkamenetben, Terminálból) kell futtatni")
+    if a.battery is not None and not 1 <= a.battery <= 180:
+        sys.exit("fusion-gpumeasure: a --battery 1–180 perc lehet")
+    log, set_ps = [], None
+    if a.pstate:
+        if driver_kind() != "nouveau":
+            sys.exit("fusion-gpumeasure: órajel-szint csak a Nouveau driverrel állítható (indítás: „mérés: Nouveau”)")
+        rc, out = sh(ADMIN + ["gpu", "pstate", "set", a.pstate], timeout=20)
+        log.append(f"$ fusion-admin gpu pstate set {a.pstate}\n{out}")
+        if rc != 0:
+            sys.exit(f"fusion-gpumeasure: az órajel nem állítható:\n{out.strip()}")
+        set_ps = a.pstate
+        time.sleep(2)
+    status = status_lines()
+    print("\n".join(status), flush=True)
+    sampler = Sampler()
+    sampler.start()
+    tests, peaks = [], {}
+    if not a.no_bench:
+        print(f"\n[1/2] glmark2 (OpenGL, {SIZE}) — {'~1' if a.quick else '~5'} perc…", flush=True)
+        t0 = time.time()
+        r = glmark(a.quick, log)
+        peaks[r["name"]] = sampler.peak(t0)
+        print(f"   {r.get('score', 'HIBA: ' + str(r.get('error')))}", flush=True)
+        tests.append(r)
+        print(f"\n[2/2] vkmark (Vulkan, {SIZE}) — ~2 perc…", flush=True)
+        t0 = time.time()
+        r = vkmark(log)
+        peaks[r["name"]] = sampler.peak(t0)
+        print(f"   {r.get('score', 'HIBA: ' + str(r.get('error')))}", flush=True)
+        tests.append(r)
+    batt = battery(a.battery, log) if a.battery else None
+    sampler.stop.set()
+    answers = [] if a.no_manual else manual()
+    text = report(status, set_ps, tests, peaks, batt, answers)
+    print("\n" + text)
+    tag = display_env().get("FUSION_DISPLAY_PROFILE", "ismeretlen") + (f"-p{set_ps}" if set_ps else "")
+    fn = save(text, log, re.sub(r"[^A-Za-z0-9._-]", "_", tag))
+    print(f"\nmentve: {fn}" if fn else "\nNEM sikerült menteni (sem /data/fusion, sem a saját mappa)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

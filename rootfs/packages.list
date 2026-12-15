@@ -55,6 +55,9 @@ libgl1-mesa-dri
 libglx-mesa0
 libegl-mesa0
 libvulkan1
+# Vulkan a Mesától (0.0.84, mérés): NVK (Nouveau), Intel (ANV / HASVK), RADV, lavapipe (szoftveres);
+# a 470-es profil a munkamenetben csak az NVIDIA ICD-t látja (session.vk_icd), ott nem változik semmi
+mesa-vulkan-drivers
 # M2 ideiglenes asztal (a Fúzió Shell az M6-ban váltja): ablakkezelő, terminál, betűk
 jwm
 xterm
@@ -64,6 +67,9 @@ fonts-dejavu-core
 # ellenőrzés: glxinfo, vulkaninfo
 mesa-utils
 vulkan-tools
+# GPU-mérés (0.0.84, fusion-gpumeasure): OpenGL- és Vulkan-teszt X11 alatt (~10 + ~15 MB függőségekkel)
+glmark2-x11
+vkmark
 
 # Fúzió Windows Runtime (M4): a Wine futásidejű könyvtárai (a Wine maga forrásból
 # fordul, build/steps/wine.sh; 32 bites Linux-könyvtár nem kell — WoW64)

@@ -117,6 +117,10 @@ step_rootfs() {
         --dpkgopt='path-exclude=/usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so*' \
         --dpkgopt='path-exclude=/usr/lib/x86_64-linux-gnu/libcuda.so*' \
         --dpkgopt='path-exclude=/usr/share/initramfs-tools/*' \
+        --dpkgopt='path-exclude=/usr/lib/x86_64-linux-gnu/libvulkan_asahi.so*' \
+        --dpkgopt='path-exclude=/usr/share/vulkan/icd.d/asahi_icd*.json' \
+        --dpkgopt='path-exclude=/usr/lib/x86_64-linux-gnu/libvulkan_gfxstream.so*' \
+        --dpkgopt='path-exclude=/usr/share/vulkan/icd.d/gfxstream_vk_icd*.json' \
         --essential-hook='echo "keyboard-configuration keyboard-configuration/layoutcode string hu" | chroot "$1" debconf-set-selections' \
         --essential-hook='echo "keyboard-configuration keyboard-configuration/modelcode string pc105" | chroot "$1" debconf-set-selections' \
         --essential-hook='echo "console-setup console-setup/charmap47 select UTF-8" | chroot "$1" debconf-set-selections' \

@@ -39,6 +39,9 @@
 #                                     Fejlesztődoboz (fusion-devbox): Ubuntu 24.04 a DATA-n, systemd-nspawn
 #    boot list | first <szám> | next <szám> | delete <szám> <megerősítés>
 #                                     UEFI indítási bejegyzések (fusion-bootentries)
+#    gpu pstate list | set <szint>|auto
+#                                     a Nouveau GPU órajel-szintje (debugfs pstate; mérés, 0.0.84) — csak a Nouveau
+#                                     driverrel; a legfelső szint (Keplernél a 0f: hőfok, lefagyás) nem állítható be
 #
 #  Csatolás — általános szabályok, eszköztípustól függetlenül:
 #    - a Fúzió saját lemeze (amelyről indult) és a FUSION_* partíciók soha
@@ -348,5 +351,41 @@ case "$cmd" in
     report)
         [ $# -eq 0 ] || fail "használat: report"
         exec /usr/lib/fusion/bin/fusion-report --system ;;
-    *) fail "ismeretlen parancs: ${cmd:-(üres)} — power, mount, unmount, eject, service-restart, devices-assign, devices-forget, update-status, update-apply, update-reboot, disk, report, install, installer-media, backup, devbox, boot" ;;
+    gpu)
+        # Nouveau órajel-szint (reclocking) — a mérési indítási bejegyzéshez; a 470-es driverrel nincs mit állítani.
+        # A pstate fájl sorai: „07: core 405 MHz memory 810 MHz”, „0f: core … AC DC *” (a * a mostani szint),
+        # „AC: core … MHz memory … MHz” (a mért órajel). Az állítás a következő újraindításig él.
+        [ "${1:-}" = pstate ] || fail "használat: gpu pstate list | set <szint>|auto"
+        shift
+        grep -qs '^nouveau ' /proc/modules || fail "a Nouveau driver nincs betöltve (indítás: „mérés: Nouveau” bejegyzés)"
+        mountpoint -q /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug 2>"$ERR" \
+            || fail "a debugfs nem csatolható: $(cat "$ERR")"
+        ps=""
+        for n in /sys/kernel/debug/dri/*/name; do
+            grep -qs '^nouveau' "$n" && [ -e "${n%/name}/pstate" ] && { ps=${n%/name}/pstate; break; }
+        done
+        [ -n "$ps" ] || fail "nincs Nouveau pstate fájl a /sys/kernel/debug/dri alatt (lockdown?)"
+        levels=$(sed -n 's/^\([0-9a-f][0-9a-f]\):.*/\1/p' "$ps")
+        [ -n "$levels" ] || fail "a GPU nem ad órajel-szinteket ($ps)"
+        top=$(printf '%s\n' "$levels" | sort | tail -n 1)
+        case "${1:-}" in
+            list)
+                [ $# -eq 1 ] || fail "használat: gpu pstate list"
+                cat "$ps"
+                say "tiltott (legfelső) szint: $top" ;;
+            set)
+                [ $# -eq 2 ] || fail "használat: gpu pstate set <szint>|auto"
+                case "$2" in
+                    auto) v=auto ;;
+                    [0-9a-f][0-9a-f])
+                        printf '%s\n' "$levels" | grep -qx "$2" || fail "nincs ilyen szint: $2 (van: $(echo $levels))"
+                        [ "$2" != "$top" ] || fail "a legfelső szint ($top) nem állítható be: Keplernél túlmelegedést, lefagyást okozhat"
+                        v=$2 ;;
+                    *) fail "érvénytelen szint: $2 (két hexa jegy, pl. 0a, vagy auto)" ;;
+                esac
+                printf '%s\n' "$v" > "$ps" 2>"$ERR" || fail "az órajel nem állítható: $(cat "$ERR")"
+                cat "$ps" ;;
+            *) fail "használat: gpu pstate list | set <szint>|auto" ;;
+        esac ;;
+    *) fail "ismeretlen parancs: ${cmd:-(üres)} — power, mount, unmount, eject, service-restart, devices-assign, devices-forget, update-status, update-apply, update-reboot, disk, report, install, installer-media, backup, devbox, boot, gpu" ;;
 esac

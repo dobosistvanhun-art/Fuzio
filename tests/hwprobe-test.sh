@@ -113,6 +113,11 @@ else FAIL=$((FAIL + 1)); echo "  HIBA  override-intel-hybrid: várt 0000:00:02.0
 check override-intel-discrete "$TMP/zbook-discrete" nvidia-kepler-470 warning
 echo "quiet fusion.display.profile=nvidia-nouveau" > "$CMDLINE_FILE"
 check override-nouveau "$TMP/zbook-discrete" nvidia-nouveau manual
+# 0.0.84: a Nouveau-profil Vulkanja a Mesa (NVK), és nem ír elő ICD-t; a 470-es csak az NVIDIA ICD-t engedi
+nv=$(sed -n "s/^FUSION_PROFILE_VULKAN_MAX='\(.*\)'$/\1/p; s/^FUSION_PROFILE_SESSION_VK_ICD='\(.*\)'$/icd=\1/p" "$TMP/run-override-nouveau/hardware/display.env" | tr '\n' ' ')
+k4=$(sed -n "s/^FUSION_PROFILE_SESSION_VK_ICD='\(.*\)'$/\1/p" "$TMP/run-zbook-discrete/hardware/display.env")
+if [ "$nv" = "mesa " ] && [ "$k4" = "nvidia_icd.json" ]; then PASS=$((PASS + 1)); echo "  OK    Vulkan: Nouveau → mesa, 470 → csak nvidia_icd.json"
+else FAIL=$((FAIL + 1)); echo "  HIBA  Vulkan-kulcsok: Nouveau '$nv', 470 '$k4'"; fi
 CMDLINE_FILE=""
 # Nouveau-profil automatikusan nem nyer a 470 ellen
 check auto-nem-nouveau "$TMP/zbook-nodriver" nvidia-kepler-470 ok

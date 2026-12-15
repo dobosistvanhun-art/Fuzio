@@ -166,6 +166,13 @@ if xrun xdpyinfo >/dev/null 2>&1; then
     vkdev=$(printf '%s\n' "$vk" | sed -n 's/^[[:space:]]*deviceName[[:space:]]*= //p' | head -n 1)
     vkapi=$(printf '%s\n' "$vk" | sed -n 's/^[[:space:]]*apiVersion[[:space:]]*= //p' | head -n 1)
     echo "FUSION-M2: VULKAN ${vkdev:-none} api=${vkapi:-none}"
+    # GPU-mérés (0.0.84): a mérőprogram állapot-része fut; a munkamenet Vulkan-ICD-je (a 470-es profil csak az NVIDIA-ét)
+    gout=$(xrun fusion-gpumeasure --check 2>&1); grc=$?
+    jp=$(pgrep -x -u fusion jwm | head -n 1)
+    vkf=$([ -n "$jp" ] && tr '\0' '\n' < "/proc/$jp/environ" 2>/dev/null | sed -n 's/^VK_DRIVER_FILES=//p')
+    echo "FUSION-GPU: CHECK rc=$grc lines=$(printf '%s\n' "$gout" | grep -c '^\(Profil\|OpenGL\|Vulkan\):') icd=${vkf:-all}"
+    # az órajel-parancs Nouveau nélkül nem ír semmit (a 470-en és a VM-ben ez a helyes válasz)
+    grep -qs '^nouveau ' /proc/modules || echo "FUSION-GPU: PSTATE-GUARD $(/usr/lib/fusion/bin/fusion-admin gpu pstate set 0f 2>&1 | grep -c 'Nouveau driver nincs betöltve')"
     wm=$(pgrep -x -u fusion jwm >/dev/null && echo jwm || echo none)
     echo "FUSION-M2: WM $wm"
     echo "FUSION-M2: XKB $(xrun setxkbmap -query 2>/dev/null | sed -n 's/^layout:[[:space:]]*//p')"

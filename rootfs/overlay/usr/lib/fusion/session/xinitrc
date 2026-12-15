@@ -34,6 +34,17 @@ export XDG_CURRENT_DESKTOP=FusionOS XDG_SESSION_TYPE=x11
 # a DRM-eszköztől; ahol a meghajtó ezt nem adja (NVIDIA 470), a beágyazott weboldal üres marad. Kikapcsolva a
 # WebKit a megosztott memóriás rajzolóra vált, ami mindenhol működik (0.0.79; a programok felülírhatják)
 export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+# Vulkan (0.0.84): ha a kijelzőprofil egy ICD-t ír elő (session.vk_icd, pl. a 470-es NVIDIA), a munkamenet csak azt
+# látja — a képben lévő Mesa Vulkan-meghajtók (NVK, lavapipe…) és a Mesa eszközválasztó rétege ott nem kapcsolódnak be
+vk_icd=$( . /run/fusion/hardware/display.env 2>/dev/null; printf '%s' "${FUSION_PROFILE_SESSION_VK_ICD:-}" )
+case "$vk_icd" in
+    ''|*/*|*[!A-Za-z0-9._-]*) ;;
+    *) for d in /usr/share/vulkan/icd.d /etc/vulkan/icd.d; do
+           if [ -z "${VK_DRIVER_FILES:-}${VK_ICD_FILENAMES:-}" ] && [ -r "$d/$vk_icd" ]; then
+               export VK_DRIVER_FILES="$d/$vk_icd" VK_ICD_FILENAMES="$d/$vk_icd" NODEVICE_SELECT=1
+           fi
+       done ;;
+esac
 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE 2>/dev/null
 [ -d "${XDG_RUNTIME_DIR:-/nonexistent}" ] && touch "$XDG_RUNTIME_DIR/fusion-desktop.ready"
 # telepítő pendrive (fusion.installer): a Fúzió Telepítő a Fúzió Shell helyett

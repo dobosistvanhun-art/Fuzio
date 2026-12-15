@@ -9,6 +9,21 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-15 — 0.0.84: GPU-mérés — Nouveau + NVK a 470 mellett
+- István kérése: vizsgáljuk meg a 470 leváltását Nouveau + NVK-ra. Döntés: **most nincs csere**, előbb mérés
+  (elemzés: a projekt `Alaprendszer-vizsgalat.md` 7. fejezete). Alapból a 470 indul, a Nouveau a „mérés: Nouveau”
+  indítási bejegyzéssel.
+- Képbe: `mesa-vulkan-drivers` (asahi/gfxstream nélkül, `build/steps/rootfs.sh`), `glmark2-x11`, `vkmark`.
+  Nouveau-profil: `vulkan.max = mesa`; 470-es profil: `session.vk_icd = nvidia_icd.json` → az `xinitrc` beállítja a
+  `VK_DRIVER_FILES`/`VK_ICD_FILENAMES` és `NODEVICE_SELECT=1` értékét (a 470-es munkamenet csak az NVIDIA ICD-t látja).
+- `fusion-admin gpu pstate list | set <szint>|auto` (csak Nouveau mellett, debugfs; a legfelső szint tiltva).
+  `fusion-gpumeasure` (glmark2, vkmark, hőfok, `--battery`, kézi kérdések → `/data/fusion/gpumeasure-…txt`).
+  Önteszt: `FUSION-GPU: CHECK`, `FUSION-GPU: PSTATE-GUARD 1`. Leírás: `docs/W6-gpu-meres.md`.
+- Próba (felhőben): `hwprobe-test.sh` 40/40, `fusion-api-test.py` 79/79; a mérőprogram Xvfb-n, szoftveres grafikán
+  végigfutott; az xinitrc ICD-része 5 esetre; a `gpu pstate` hamis debugfs-fán. **Nem próbált:** build, QEMU-teszt,
+  a ZBookon semmi (NVK a K1100M-en, valódi pstate, 470-es ICD-rögzítés, képméret).
+- Nyitott: István mérései (470; Nouveau; Nouveau `--pstate 0a`; akku 30 perc) → döntés a driverről.
+
 ## 2026-12-06 — 0.0.83: mentés törlése
 - István kérése: a régi (2026-10-31, kézi, 21,2 GB) mentést törölni a Tárhelyről — eddig nem lehetett (root fájl,
   az automatikus ritkítás csak az automatikus mentésekhez nyúl).

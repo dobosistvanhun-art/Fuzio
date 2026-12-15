@@ -24,5 +24,8 @@ display.xorg_module_path = /usr/lib/x86_64-linux-gnu/nvidia/xorg
 display.xorg_root_rights = auto
 gl.max = 4.6
 vulkan.max = 1.2
+# a munkamenet csak az NVIDIA Vulkan-ICD-jét látja (0.0.84: a képben a Mesa Vulkan-meghajtói is ott vannak —
+# nélküle a programok a lavapipe szoftveres eszközét is megtalálnák); az xinitrc exportálja (VK_DRIVER_FILES)
+session.vk_icd = nvidia_icd.json
 requires_sole_adapter = yes
 hint.multi_adapter = Több grafikus adapter látható. Ehhez a profilhoz a BIOS-ban ki kell kapcsolni a Hybrid Graphics opciót (diszkrét mód).

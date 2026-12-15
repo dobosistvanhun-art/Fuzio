@@ -1,0 +1,81 @@
+# W6 — GPU-mérés: 470-es NVIDIA vagy Nouveau + NVK (0.0.84)
+
+**Cél:** adatot gyűjteni a döntéshez, mielőtt a 470-es zárt driver lecserélődne. A 0.0.84 **nem cserél drivert**:
+alapból továbbra is a 470 indul, a Nouveau csak az indítómenü „mérés: Nouveau” bejegyzésével.
+A háttér és az elemzés: a projekt `Alaprendszer-vizsgalat.md` dokumentumának 7. fejezete („Nouveau + NVK a 470 helyett?”).
+
+## Mi változott
+
+| Hol | Mi |
+|---|---|
+| `rootfs/packages.list` | `mesa-vulkan-drivers` (NVK, Intel ANV/HASVK, RADV, lavapipe), `glmark2-x11`, `vkmark` |
+| `build/steps/rootfs.sh` | a `libvulkan_asahi` (Apple) és a `libvulkan_gfxstream` (emulátor) kimarad (~14 MB) |
+| `hardware/profiles/85-nvidia-nouveau.profile` | `vulkan.max = mesa` (volt: `none`) |
+| `hardware/profiles/10-nvidia-kepler-470.profile` | `session.vk_icd = nvidia_icd.json` |
+| `rootfs/overlay/usr/lib/fusion/session/xinitrc` | ha a profil ICD-t ír elő: `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` erre, `NODEVICE_SELECT=1` |
+| `fusion-admin gpu pstate list \| set <szint>\|auto` | a Nouveau órajel-szintje (debugfs); csak Nouveau mellett; a legfelső szint tiltva |
+| `fusion-gpumeasure` (`/usr/lib/fusion/bin`, `/usr/bin`) | a mérőprogram |
+| `fusion-selftest`, `build/steps/test.sh` | `FUSION-GPU: CHECK rc=0 lines=…  icd=…` |
+| `tests/hwprobe-test.sh` | új eset: Nouveau → `mesa`, 470 → csak `nvidia_icd.json` |
+
+**Miért kell az ICD-rögzítés a 470-en:** a Mesa Vulkan-csomaggal a lavapipe (szoftveres Vulkan) is megjelenne
+eszközként, és a Mesa eszközválasztó rétege minden Vulkan-programba betöltődne. Így a 470-es munkamenet pontosan azt
+látja, amit eddig. A többi profil (Intel, VM, általános) a lavapipe-ot is látja: ahol eddig nem volt Vulkan, ott
+most szoftveres Vulkan van (lassú, de működik).
+
+**Az órajel-szint:** a Kepler Nouveau alatt a legalacsonyabb órajelen indul. A `fusion-admin gpu pstate` a
+`/sys/kernel/debug/dri/<n>/pstate` fájlt írja. A legfelső szint (a K1100M-en várhatóan `0f`) túlmelegedést,
+lefagyást okozhat, ezért nem állítható be. A beállítás az újraindításig él. Ha a Secure Boot miatt a kernel lezárt
+(lockdown), a debugfs nem érhető el; ezt a parancs kiírja.
+
+## Ellenőrzés a ZBookon
+
+A gép töltőn legyen (az akku-mérés kivétel), a Terminálban:
+
+1. **470 (a szokásos indítás).**
+   ```sh
+   fusion-gpumeasure --check            # Profil: nvidia-kepler-470, Vulkan: Quadro K1100M, „Vulkan ICD: csak …nvidia_icd.json”
+   fusion-gpumeasure                    # ~8 perc, a végén kézi kérdések
+   ```
+2. **Nouveau, alap órajel.** Újraindítás → indítómenü: „Fúzió — mérés: Nouveau (nyílt NVIDIA-driver)”.
+   ```sh
+   fusion-gpumeasure --check            # OpenGL: NVE7 / nouveau; Vulkan: NVK; órajel-szintek listája
+   fusion-gpumeasure
+   ```
+3. **Nouveau, középső órajel** (ugyanabban az indításban):
+   ```sh
+   sudo -n /usr/lib/fusion/bin/fusion-admin gpu pstate list
+   fusion-gpumeasure --pstate 0a        # a listában lévő középső szint
+   ```
+4. **Akku** (mindkét driverrel, töltő nélkül, 30 perc üresjárat):
+   ```sh
+   fusion-gpumeasure --no-bench --no-manual --battery 30
+   ```
+
+Az eredmények: `/data/fusion/gpumeasure-<profil>[-p<szint>]-<idő>.txt`. Ezeket kell összevetni (vagy elküldeni).
+
+## Mit nézünk a döntéshez
+
+- glmark2 / vkmark pontszám: a Nouveau `0a`-n a 470-hez képest (Kepleren a Nouveau várhatóan lassabb);
+- a hőfok-csúcs a tesztek alatt;
+- az akku: üresjáratban hány W;
+- a kézi kérdések: LightBurn vászon, SolidCraft forgatás, Firefox-videó, ablakok, külső kijelző, **altatás–ébresztés**
+  (a 470-nél ez gyenge pont volt: 0.0.55–0.0.56).
+
+Ha a Nouveau `0a`-n a mindennapi munka (LightBurn, SolidCraft, videó) rendben van, és az altatás is megbízható,
+akkor jöhet a következő lépés: a Nouveau mint alapértelmezett, a 470 tartalékként. Addig a 470 marad.
+
+## Mi maradt ellenőrizetlen (a felhőben nem próbálható)
+
+- A teljes build (a képméret: kb. +100 MB kicsomagolva; a slot 4096 MiB, a build ellenőrzi).
+- A QEMU-önteszt (`FUSION-GPU: CHECK`).
+- Minden, ami valódi NVIDIA-hardvert kér: a 470-es munkamenet ICD-rögzítése, az NVK a K1100M-en, a `gpu pstate`
+  (a sorformátum a Nouveau forrása szerint: `07: core … MHz memory … MHz`, `AC DC *` jelzéssel).
+
+A mérőprogram a felhőben Xvfb-n, szoftveres grafikán (llvmpipe, lavapipe) végigfutott: glmark2 224 pont, vkmark
+288 pont (immediate). Az `xinitrc` ICD-része öt esetre ki van próbálva, a `hwprobe-test.sh` 40/40.
+
+## Visszavonás
+
+A 0.0.83-as `.fupd` visszatelepítése, vagy az indítómenüben az előző slot (A/B). Kódban: a fenti fájlok változása
+egy commitban van.

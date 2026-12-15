@@ -295,6 +295,8 @@ step_test() {
         if [ "$desk" -eq 1 ]; then
             _check "$log" "FUSION-M2: XORG up" "Fúzió Desktop: Xorg fut" || ok_run=0
             _check "$log" "FUSION-M2: GL renderer=[^ ]" "OpenGL renderer" || ok_run=0
+            _check "$log" "FUSION-GPU: CHECK rc=0 lines=[3-9]" "GPU-mérő (fusion-gpumeasure --check)" || ok_run=0
+            _check "$log" "FUSION-GPU: PSTATE-GUARD 1" "órajel-parancs Nouveau nélkül elutasítva" || ok_run=0
             _check "$log" "FUSION-M2: WM jwm" "ablakkezelő" || ok_run=0
             _check "$log" "FUSION-M2: XKB hu" "magyar billentyűzet az X-ben" || ok_run=0
             # M6: Fúzió Shell — mindkét mérőváltozat: panel (dock, 40 px foglalás), Start menü
@@ -500,7 +502,7 @@ step_test() {
         _check "$log" "FUSION-WIFI: STATE connected" "fusion-wifi connect (virtuális AP, jelszóval)" || ok_run=0
         _check "$log" "FUSION-WIFI: KNOWN FusionTeszt" "a hálózat megjegyezve" || ok_run=0
         _check "$log" "FUSION-WIFI: REPORT ps=[1-9][0-9]* assoc=[1-9][0-9]* iwd=1 link=[1-9]" "hibajelentés Wi-Fi része: energiatakarékosság, kapcsolat, napló" || ok_run=0
-        grep -a 'FUSION-M2: \(XORG\|GL\|VULKAN\)\|FUSION-M3: \(LASER\|DB\|BACK\)\|FUSION-M4\|FUSION-M5\|FUSION-M6\|FUSION-FILES\|FUSION-SETTINGS' "$log" | sed 's/^/      /' >&2
+        grep -a 'FUSION-M2: \(XORG\|GL\|VULKAN\)\|FUSION-GPU\|FUSION-M3: \(LASER\|DB\|BACK\)\|FUSION-M4\|FUSION-M5\|FUSION-M6\|FUSION-FILES\|FUSION-SETTINGS' "$log" | sed 's/^/      /' >&2
         if [ "$ok_run" -eq 1 ]; then
             ok "SIKERES ($RUN_SECS mp)"
         else
