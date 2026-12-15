@@ -30,3 +30,5 @@ vulkan.max = 1.2
 session.vk_icd = nvidia_icd.json
 requires_sole_adapter = yes
 hint.multi_adapter = Több grafikus adapter látható. Ehhez a profilhoz a BIOS-ban ki kell kapcsolni a Hybrid Graphics opciót (diszkrét mód).
+# kompozitor (0.0.87, picom: lekerekített sarkok, árnyék): GPU-val (OpenGL)
+session.compositor = glx

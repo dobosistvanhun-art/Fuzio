@@ -12,3 +12,5 @@ display.kernel_modules = vmwgfx
 gl.max = software
 vulkan.max = none
 display.xorg_driver = modesetting
+# kompozitor (0.0.87, picom: lekerekített sarkok, árnyék): GPU nélkül is működő XRender
+session.compositor = xrender

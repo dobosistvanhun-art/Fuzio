@@ -3,7 +3,9 @@
 #  Fúzió — fusion-shell: a Fúzió Desktop panelje, Start menüje és értesítései
 #
 #    fusion-shell                 állapot
-#    fusion-shell menu            Start menü nyitása/zárása (Super, Alt+F1)
+#    fusion-shell menu            indító nyitása/zárása (Super, Alt+F1)
+#    fusion-shell library         programtár (Super+A)
+#    fusion-shell overview        asztalok áttekintése (Super+W)
 #    fusion-shell clip            vágólap-előzmények (Ctrl+Alt+V)
 #    fusion-shell screen-off      a kijelző ki (Ctrl+Alt+K); egérmozdításra / billentyűre visszajön
 #    fusion-shell run             (a munkamenet indítja) a Shell, összeomlás után újraindítással
@@ -35,6 +37,12 @@ case "${1:-status}" in
         p=$(pid) || true; [ -n "${p:-}" ] || fail "a Fúzió Shell nem fut"
         kill -USR2 "$p"
         ;;
+    library|overview)
+        # programtár (Super+A) / asztalok áttekintése (Super+W) — 0.0.87; valós idejű jelzés (SIGRTMIN+1 / +2)
+        p=$(pid) || true; [ -n "${p:-}" ] || fail "a Fúzió Shell nem fut"
+        n=$(python3 -c 'import signal, sys; print(int(signal.SIGRTMIN) + (1 if sys.argv[1] == "library" else 2))' "$1")
+        kill -s "$n" "$p" 2>/dev/null || kill -"$n" "$p"
+        ;;
     screen-off)
         # a billentyű felengedése után — különben a felengedés azonnal visszakapcsolná
         sleep 0.8; xset +dpms 2>/dev/null; xset dpms force off || fail "a kijelző nem kapcsolható ki (xset)"
@@ -58,5 +66,5 @@ case "${1:-status}" in
         done
         rm -f "$PIDF" "$STOPF"
         ;;
-    *) fail "ismeretlen parancs: $1 (status, menu, clip, screen-off, run, stop, restart)" ;;
+    *) fail "ismeretlen parancs: $1 (status, menu, library, overview, clip, screen-off, run, stop, restart)" ;;
 esac

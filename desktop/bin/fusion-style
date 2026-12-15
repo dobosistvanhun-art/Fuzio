@@ -1,0 +1,102 @@
+#!/usr/bin/python3
+"""Fúzió — a Desktop megjelenése parancssorból (0.0.87; a munkamenet indulása és a Beállítások → Asztal is ezt használja)
+
+    fusion-style                         állapot: kiemelőszín, lekerekítés, kompozitor (és fut-e)
+    fusion-style session                 a munkamenet indulásakor: a JWM-stílus és a picom beállítása, a picom indítása
+    fusion-style apply                   a változás érvényesítése a futó munkamenetben (JWM újraolvas, picom újraindul,
+                                         a Fúzió Shell újraindul)
+    fusion-style set accent <#rrggbb|név>   kék, türkiz, zöld, sárga, narancs, piros, lila, rózsaszín
+    fusion-style set corners round|slight|square
+    fusion-style set compositor be|ki
+    fusion-style --json                  állapot JSON-ban
+"""
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
+from fusion import style  # noqa: E402
+
+YES = {"be": True, "on": True, "1": True, "true": True, "igen": True,
+       "ki": False, "off": False, "0": False, "false": False, "nem": False}
+
+
+def picom_running():
+    r = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "picom"], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+def start_picom():
+    """a picom a háttérben; ha a kompozitor ki van kapcsolva (beállítás vagy kijelzőprofil), nem indul"""
+    subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "picom"], capture_output=True)
+    s = style.load()
+    if not s["compositor"] or style.compositor_backend() == "off":
+        return "ki"
+    conf, _jwm = style.write_session()
+    log = os.path.join(os.path.expanduser("~/.local/share/fusion"), "picom.log")
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    try:
+        if os.path.getsize(log) > 1_000_000:          # a napló ne nőjön a végtelenségig
+            os.replace(log, log + ".old")
+    except OSError:
+        pass
+    with open(log, "ab") as f:
+        subprocess.Popen(["picom", "--config", conf], stdout=f, stderr=f, stdin=subprocess.DEVNULL,
+                         start_new_session=True)
+    return style.compositor_backend()
+
+
+def status():
+    s = style.load()
+    name = next((n for i, n, c in style.ACCENTS if c == s["accent"]), s["accent"])
+    corner = next(n for i, n, _a, _b in style.CORNERS if i == s["corners"])
+    return {"accent": s["accent"], "accentName": name, "corners": s["corners"], "cornersName": corner,
+            "compositor": s["compositor"], "backend": style.compositor_backend(), "running": picom_running()}
+
+
+def main(argv):
+    if not argv or argv == ["--json"]:
+        st = status()
+        if argv:
+            print(json.dumps(st, ensure_ascii=False))
+        else:
+            print(f"Kiemelőszín: {st['accentName']} ({st['accent']})  ·  lekerekítés: {st['cornersName']}  ·  "
+                  f"kompozitor: {'be' if st['compositor'] else 'ki'} ({st['backend']}, "
+                  f"{'fut' if st['running'] else 'nem fut'})")
+        return 0
+    cmd = argv[0]
+    if cmd == "session":
+        style.write_session()
+        print("kompozitor: " + start_picom())
+        return 0
+    if cmd == "apply":
+        style.write_session()
+        start_picom()
+        subprocess.run(["jwm", "-restart"], capture_output=True)
+        subprocess.run(["fusion-shell", "restart"], capture_output=True)
+        return 0
+    if cmd == "set" and len(argv) == 3:
+        k, v = argv[1], argv[2]
+        try:
+            if k == "accent":
+                v = next((c for i, n, c in style.ACCENTS if v.lower() in (i, n.lower())), v)
+                style.save(accent=v)
+            elif k == "corners":
+                style.save(corners=v)
+            elif k == "compositor":
+                if v.lower() not in YES:
+                    raise ValueError("be vagy ki")
+                style.save(compositor=YES[v.lower()])
+            else:
+                raise ValueError(f"ismeretlen kulcs: {k}")
+        except ValueError as e:
+            print(f"fusion-style: {e}", file=sys.stderr)
+            return 2
+        return main(["apply"])
+    print(__doc__.strip(), file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

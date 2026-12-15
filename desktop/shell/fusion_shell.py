@@ -1,18 +1,23 @@
 #!/usr/bin/python3
-"""Fúzió — Fúzió Shell: a Fúzió Desktop panelje, Start menüje és értesítései (Qt Quick)
+"""Fúzió — Fúzió Shell: a Fúzió Desktop felső sávja, dokkja, indítója és értesítései (Qt Quick)
 
-Egy folyamat, több ablak:
-  Panel          a képernyő alján (dock, 40 px foglalás): Start, tálca, eszközök, Wi-Fi, értesítések, óra
-  Start menü     keresés, programok, beállítás-oldalak, kikapcsolás
-  Értesítések    buborék a jobb alsó sarokban + értesítésközpont (előzmények)
+Egy folyamat, több ablak (0.0.87 óta COSMIC-szerű elrendezés; X11 + JWM marad):
+  Felső sáv      a képernyő tetején (dock, 34 px foglalás): asztalok, Programok, óra (középen), eszközök, Wi-Fi,
+                 hang, értesítések, kikapcsolás — az ablak neve „Fusion Panel”
+  Dokk           lent középen lebegő ikonsor (66 px sáv): rögzített kedvencek és a futó programok, programtár gomb
+  Indító         Super: középre nyíló kereső (programok, beállítás-oldalak, fájlok) — az ablak neve „Fusion Start”
+  Programtár     Super+A (vagy a dokk / a felső sáv gombja): az összes program rácsban, csoportonként
+  Áttekintő      Super+W: az asztalok kicsinyített képe, ablakok áthúzása másik asztalra
+  Értesítések    buborék a jobb felső sarokban + értesítésközpont (előzmények)
   Naptár         az órára kattintva
 
 Értesítések: a szabványos org.freedesktop.Notifications D-Bus-szolgáltatás (bármely program
 küldhet: fusion-notify, notify-send), és a Shell saját eseményei: eszköz (lézer, nyomtató)
 csatlakozott/levált, USB-meghajtó, Wi-Fi-kapcsolat, rendszerfrissítés.
 
-Jelzések: SIGUSR1 = Start menü nyitása/zárása (fusion-shell menu, Super / Alt+F1);
-          SIGUSR2 = vágólap-előzmények (fusion-shell clip, Ctrl+Alt+V; 0.0.55).
+Jelzések: SIGUSR1 = indító nyitása/zárása (fusion-shell menu, Super / Alt+F1);
+          SIGUSR2 = vágólap-előzmények (fusion-shell clip, Ctrl+Alt+V; 0.0.55);
+          SIGRTMIN+1 = programtár (fusion-shell library, Super+A); SIGRTMIN+2 = áttekintő (fusion-shell overview, Super+W).
 Állapot a tesztekhez: $XDG_RUNTIME_DIR/fusion-shell.state (JSON).
 """
 import array
@@ -34,7 +39,7 @@ import fusion  # noqa: E402
 import fusion_apps  # noqa: E402
 import fusion_net  # noqa: E402
 import fusion_sound  # noqa: E402
-from fusion.x11 import PANEL_HEIGHT, X11  # noqa: E402
+from fusion.x11 import DOCK_HEIGHT, TOPBAR_HEIGHT, X11  # noqa: E402
 from fusion import devices as fdev  # noqa: E402
 from fusion import filesearch  # noqa: E402
 from dashboard import Dashboard  # noqa: E402
@@ -45,12 +50,17 @@ from fusion import screen as fscreen  # noqa: E402
 from PyQt6.QtCore import (QObject, Qt, QTimer, QUrl, pyqtClassInfo, pyqtProperty,  # noqa: E402
                           pyqtSignal, pyqtSlot)
 from PyQt6.QtDBus import QDBusAbstractAdaptor, QDBusConnection, QDBusMessage  # noqa: E402
-from PyQt6.QtGui import QColor, QImage  # noqa: E402
+from PyQt6.QtGui import QColor, QGuiApplication, QImage  # noqa: E402
 from PyQt6.QtQuick import QQuickView  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 QML = os.path.join(HERE, "qml")
-MENU_W, MENU_H = 640, 580
+MENU_W, MENU_H = 640, 470            # indító (középen)
+DOCK_H = 54                          # a dokk ablaka (a 66 px-es sávban lebeg)
+POWER_W, POWER_H = 290, 262
+THUMB_W = 480                        # az áttekintő asztalképeinek szélessége
+DOCK_FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "fusion", "dock.json")
+DOCK_DEFAULT = ["files", "terminal", "prog-lightburn", "laser", "settings"]
 CENTER_W, CENTER_H = 400, 520
 CAL_W, CAL_H = 300, 300
 SOUND_W, SOUND_H = 340, 300
@@ -63,6 +73,8 @@ HU_MONTHS = ["jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug
 TILE_ALIAS = {"drive-usb": "usb", "download": "settings", "power": "settings", "bell": "app", "dialog-information": "app"}
 CLASS_ICONS = {"xterm": "terminal", "lxterminal": "terminal", "fusion-files": "files", "fusion-settings": "settings",
                "fusion-web": "web", "lightburn.exe": "laser"}
+# a dokk csoportosításához: ablakosztály → program (ha a Fúzió-programok exec-sora nem árulja el)
+CLASS_APPS = {"xterm": "terminal", "lxterminal": "terminal", "lightburn.exe": "prog-lightburn"}
 
 
 # ---------------------------------------------------------------------------
@@ -145,6 +157,10 @@ class Shell(QObject):
     notificationsChanged = pyqtSignal()
     toastsChanged = pyqtSignal()
     menuOpenChanged = pyqtSignal()
+    overlayChanged = pyqtSignal()
+    dockChanged = pyqtSignal()
+    thumbsChanged = pyqtSignal()
+    dockMenuChanged = pyqtSignal()
     appsChanged = pyqtSignal()
     popupChanged = pyqtSignal()
     soundChanged = pyqtSignal()
@@ -167,6 +183,12 @@ class Shell(QObject):
         self._toasts = []            # éppen látható buborékok
         self._next_id = 1
         self._menu_open = False
+        self._overlay = ""           # "menu" | "library" | "overview" | "" (0.0.87)
+        self._overlay_at = 0.0
+        self._dock = []
+        self._pins = self._load_pins()
+        self._thumbs = {}            # asztal → képfájl (az áttekintőhöz)
+        self._dock_menu = {}         # a dokk jobb gombos menüjének programja
         self._popup = ""             # "center" | "calendar" | ""
         self._hidden_at = {}
         self._apps = []
@@ -298,6 +320,8 @@ class Shell(QObject):
 
     @pyqtSlot(int)
     def setDesktop(self, n):
+        if self._overlay != "overview":
+            self.grab_desktop()          # az elhagyott asztal képe az áttekintőhöz
         self.x.set_desktop(n)
         QTimer.singleShot(80, self.poll_windows)
 
@@ -342,6 +366,27 @@ class Shell(QObject):
     @pyqtProperty(str, notify=popupChanged)
     def popup(self):
         return self._popup
+
+    @pyqtProperty(str, notify=overlayChanged)
+    def overlay(self):
+        return self._overlay
+
+    @pyqtProperty("QVariant", notify=dockChanged)
+    def dock(self):
+        return self._dock
+
+    @pyqtProperty(int, constant=True)
+    def dockBand(self):
+        return DOCK_HEIGHT
+
+    @pyqtProperty("QVariant", notify=dockMenuChanged)
+    def dockMenuItem(self):
+        return self._dock_menu
+
+    @pyqtProperty("QVariant", notify=thumbsChanged)
+    def thumbs(self):
+        n = self._desk[1]
+        return [self._thumbs.get(i, "") for i in range(n)]
 
     @pyqtProperty("QVariant", notify=soundChanged)
     def sound(self):
@@ -451,6 +496,7 @@ class Shell(QObject):
             for k, o in ctx:
                 v.rootContext().setContextProperty(k, o)
             v.rootContext().setContextProperty("fusionIconDir", QUrl.fromLocalFile(ui.ICON_DIR + "/").toString())
+            ui.set_style(v.rootContext())
             v.engine().addImportPath(ui.QML_DIR)
             v.setTitle(title)
             v.setFlags(flags)
@@ -462,43 +508,78 @@ class Shell(QObject):
             return v
 
         F = Qt.WindowType
-        # irányítópult: asztal típusú ablak a panel fölötti teljes területen, minden más ablak alatt
+        top, bot = TOPBAR_HEIGHT, DOCK_HEIGHT
+        # irányítópult: asztal típusú ablak a felső sáv alatt a képernyő aljáig (a dokk mögötti sáv is az ő háttere),
+        # minden más ablak alatt; a tartalma a dokk sávja fölött marad (shell.dockBand)
         self.desk = view("Desktop.qml", "Fusion Irányítópult", F.FramelessWindowHint | F.WindowStaysOnBottomHint)
-        self.desk.setGeometry(0, 0, sw, sh - PANEL_HEIGHT)
+        self.desk.setGeometry(0, top, sw, sh - top)
         self.x.setup_desktop(int(self.desk.winId()))
         self.dash.tick_slow()
         if self.dash.enabled:
             self.desk.show()
-        self.panel = view("Panel.qml", "Fusion Panel", F.FramelessWindowHint | F.WindowStaysOnTopHint | F.WindowDoesNotAcceptFocus)
-        self.panel.setGeometry(0, sh - PANEL_HEIGHT, sw, PANEL_HEIGHT)
-        self.x.setup_panel(int(self.panel.winId()), PANEL_HEIGHT)
+        bar = F.FramelessWindowHint | F.WindowStaysOnTopHint | F.WindowDoesNotAcceptFocus
+        # felső sáv (a neve a tesztek és a kompozitor szabályai miatt „Fusion Panel” maradt)
+        self.panel = view("TopBar.qml", "Fusion Panel", bar)
+        self.panel.setGeometry(0, 0, sw, top)
+        self.x.setup_panel(int(self.panel.winId()), top, "top")
+        # dokk: lent középen lebeg; a sávot teljes szélességben foglalja (a nagyított ablak sem lóg alá)
+        self.dockv = view("Dock.qml", "Fusion Dock", bar)
+        self.dockv.rootObject().implicitWidthChanged.connect(self._place_dock)
+        self._place_dock()
+        self.x.setup_panel(int(self.dockv.winId()), bot, "bottom")
 
         pop = F.FramelessWindowHint | F.WindowStaysOnTopHint
-        self.menu = view("StartMenu.qml", "Fusion Start", pop)
-        self.menu.setGeometry(0, sh - PANEL_HEIGHT - MENU_H, MENU_W, MENU_H)
+        # indító: középen, a felső harmadban (Super)
+        self.menu = view("Launcher.qml", "Fusion Start", pop)
+        self.menu.setGeometry((sw - MENU_W) // 2, top + max(20, (sh - top - bot - MENU_H) // 4), MENU_W, MENU_H)
         self.x.setup_floating(int(self.menu.winId()), "dialog")
         self.menu.activeChanged.connect(lambda: self._focus_lost(self.menu, "menu"))
+        # programtár: a képernyő nagy része (Super+A)
+        lw, lh = min(1080, sw - 80), min(720, sh - top - bot - 40)
+        self.library = view("Library.qml", "Fúzió Programok", pop)
+        self.library.setGeometry((sw - lw) // 2, top + (sh - top - bot - lh) // 2, lw, lh)
+        self.x.setup_floating(int(self.library.winId()), "dialog")
+        self.library.activeChanged.connect(lambda: self._focus_lost(self.library, "library"))
+        # áttekintő: az egész képernyő (Super+W)
+        self.overview = view("Overview.qml", "Fúzió Asztalok", pop)
+        self.overview.setGeometry(0, 0, sw, sh)
+        self.x.setup_floating(int(self.overview.winId()), "dialog")
+        self.overview.activeChanged.connect(lambda: self._focus_lost(self.overview, "overview"))
 
+        # felugrók a felső sáv alatt
+        y0 = top + 6
         self.center = view("NotifyCenter.qml", "Fúzió Értesítések", pop)
-        self.center.setGeometry(sw - CENTER_W, sh - PANEL_HEIGHT - CENTER_H, CENTER_W, CENTER_H)
+        self.center.setGeometry(sw - CENTER_W - 8, y0, CENTER_W, CENTER_H)
         self.x.setup_floating(int(self.center.winId()), "popup")
         self.center.activeChanged.connect(lambda: self._focus_lost(self.center, "center"))
 
         self.cal = view("Calendar.qml", "Fúzió Naptár", pop)
-        self.cal.setGeometry(sw - CAL_W, sh - PANEL_HEIGHT - CAL_H, CAL_W, CAL_H)
+        self.cal.setGeometry((sw - CAL_W) // 2, y0, CAL_W, CAL_H)
         self.x.setup_floating(int(self.cal.winId()), "popup")
         self.cal.activeChanged.connect(lambda: self._focus_lost(self.cal, "calendar"))
 
         self.snd = view("SoundPopup.qml", "Fúzió Hang", pop)
-        self.snd.setGeometry(sw - SOUND_W - 150, sh - PANEL_HEIGHT - SOUND_H, SOUND_W, SOUND_H)
+        self.snd.setGeometry(sw - SOUND_W - 110, y0, SOUND_W, SOUND_H)
         self.x.setup_floating(int(self.snd.winId()), "popup")
         self.snd.activeChanged.connect(lambda: self._focus_lost(self.snd, "sound"))
         self.snd.rootObject().implicitHeightChanged.connect(self._place_sound)
         self._place_sound()
 
+        self.powerv = view("PowerPopup.qml", "Fúzió Kikapcsolás", pop)
+        self.powerv.setGeometry(sw - POWER_W - 8, y0, POWER_W, POWER_H)
+        self.x.setup_floating(int(self.powerv.winId()), "popup")
+        self.powerv.activeChanged.connect(lambda: self._focus_lost(self.powerv, "power"))
+
+        self.dockmenu = view("DockMenu.qml", "Fúzió Dokk", pop)
+        self.dockmenu.setGeometry(0, sh - DOCK_HEIGHT - 200, 260, 200)
+        self.x.setup_floating(int(self.dockmenu.winId()), "popup")
+        self.dockmenu.activeChanged.connect(lambda: self._focus_lost(self.dockmenu, "dockmenu"))
+        self._dockmenu_x = sw // 2
+        self.dockmenu.rootObject().implicitHeightChanged.connect(lambda: self._place_dockmenu(self._dockmenu_x))
+
         # vágólap-előzmények (0.0.55): a képernyő közepén
         self.clipv = view("ClipHistory.qml", "Fúzió Vágólap", pop)
-        self.clipv.setGeometry((sw - CLIP_W) // 2, max(40, (sh - PANEL_HEIGHT - CLIP_H) // 2), CLIP_W, CLIP_H)
+        self.clipv.setGeometry((sw - CLIP_W) // 2, max(top + 20, (sh - CLIP_H) // 2), CLIP_W, CLIP_H)
         self.x.setup_floating(int(self.clipv.winId()), "popup")
         self.clipv.activeChanged.connect(lambda: self._focus_lost(self.clipv, "clip"))
 
@@ -508,11 +589,18 @@ class Shell(QObject):
         self._ready = False
         self.panel.frameSwapped.connect(self._first_frame)
         self.panel.show()
+        self.dockv.show()
+        self.update_dock()
+
+    def _place_dock(self):
+        sw, sh = self.x.screen_size()
+        w = max(120, min(sw - 40, int(self.dockv.rootObject().property("implicitWidth") or 300)))
+        self.dockv.setGeometry((sw - w) // 2, sh - DOCK_HEIGHT + (DOCK_HEIGHT - DOCK_H) // 2, w, DOCK_H)
 
     def _place_sound(self):
         sw, sh = self.x.screen_size()
         h = max(120, int(self.snd.rootObject().property("implicitHeight") or SOUND_H))
-        self.snd.setGeometry(sw - SOUND_W - 150, sh - PANEL_HEIGHT - h, SOUND_W, h)
+        self.snd.setGeometry(sw - SOUND_W - 110, TOPBAR_HEIGHT + 6, SOUND_W, h)
 
     def _first_frame(self):
         if not self._ready:
@@ -524,12 +612,16 @@ class Shell(QObject):
                 pass
             self.write_state()
 
+    def _overlay_views(self):
+        return {"menu": self.menu, "library": self.library, "overview": self.overview}
+
     def _focus_lost(self, v, name):
         if not v.isActive() and v.isVisible():
             v.hide()
             self._hidden_at[name] = time.monotonic()
-            if name == "menu":
-                self._set_menu(False)
+            if name in ("menu", "library", "overview"):
+                if self._overlay == name:
+                    self._set_overlay("")
             elif self._popup == name:
                 self._popup = ""
                 self.popupChanged.emit()
@@ -538,29 +630,221 @@ class Shell(QObject):
     def _recent(self, name):
         return time.monotonic() - self._hidden_at.get(name, 0) < 0.35
 
-    def _set_menu(self, on):
+    def _set_overlay(self, name):
+        if self._overlay != name:
+            self._overlay = name
+            self._overlay_at = time.monotonic()
+            self.overlayChanged.emit()
+        on = name == "menu"
         if self._menu_open != on:
             self._menu_open = on
             self.menuOpenChanged.emit()
 
-    # --- Start menü ---
-    @pyqtSlot()
-    def toggleMenu(self):
-        if self.menu.isVisible():
+    # --- indító, programtár, áttekintő (egyszerre egy látszik) ---
+    @pyqtSlot(str)
+    def toggleOverlay(self, name):
+        v = self._overlay_views()[name]
+        if v.isVisible():
             self.hideMenu()
-        elif not self._recent("menu"):
-            self.reload_apps()
-            self.menu.rootObject().reset()
-            self.menu.show(); self.menu.raise_(); self.menu.requestActivate()
-            self._set_menu(True)
+            self.write_state()
+            return
+        # Super+A / Super+W: a Super lenyomása (JWM) már megnyitotta az indítót — azt ilyenkor ez váltja
+        quick_swap = self._overlay == "menu" and name != "menu" and time.monotonic() - self._overlay_at < 1.5
+        if self._recent(name) and not quick_swap:
+            return
+        covered = bool(self._popup) or any(ov.isVisible() for ov in self._overlay_views().values())
+        self._hide_popups()
+        for other, ov in self._overlay_views().items():
+            if other != name and ov.isVisible():
+                ov.hide()
+        self._set_overlay(name)
+        if name == "overview":
+            # az aktuális asztal friss képe — az áttekintő megjelenése előtt; ha más réteg takarta, előbb az tűnjön el
+            QTimer.singleShot(180 if covered else 0, lambda: (self.grab_desktop(), self._show_overlay(name)))
+            return
+        self.reload_apps()
+        self._show_overlay(name)
+
+    def _show_overlay(self, name):
+        if self._overlay != name:
+            return
+        v = self._overlay_views()[name]
+        v.rootObject().reset()
+        v.show(); v.raise_(); v.requestActivate()
         self.write_state()
 
     @pyqtSlot()
+    def toggleMenu(self):
+        self.toggleOverlay("menu")
+
+    @pyqtSlot()
+    def toggleLibrary(self):
+        self.toggleOverlay("library")
+
+    @pyqtSlot()
+    def toggleOverview(self):
+        self.toggleOverlay("overview")
+
+    @pyqtSlot()
     def hideMenu(self):
-        if self.menu.isVisible():
-            self.menu.hide()
-        self._set_menu(False)
+        """minden középső réteg (indító, programtár, áttekintő) bezárása"""
+        for v in self._overlay_views().values():
+            if v.isVisible():
+                v.hide()
+        self._set_overlay("")
         self.write_state()
+
+    # --- áttekintő: az asztalok képe ---
+    def grab_desktop(self):
+        """az aktuális asztal kicsinyített képe (az áttekintőben a többi asztalé az utolsó ott-tartózkodáskor készült)"""
+        try:
+            scr = QGuiApplication.primaryScreen()
+            img = scr.grabWindow(0).scaledToWidth(THUMB_W, Qt.TransformationMode.SmoothTransformation)
+            d = os.path.join(ui.RUNTIME, "fusion-overview")
+            os.makedirs(d, exist_ok=True)
+            n = self.x.desktop()[0]
+            path = os.path.join(d, f"asztal-{n}.png")
+            if img.isNull() or not img.save(path, "PNG"):
+                return
+            self._thumbs[n] = QUrl.fromLocalFile(path).toString() + f"?{time.time():.3f}"
+            self.thumbsChanged.emit()
+        except Exception as e:      # a kép hiánya nem hiba: az áttekintő a nevet és az ablakokat így is mutatja
+            print(f"fusion-shell: asztalkép: {e}", flush=True)
+
+    def tick_thumbs(self):
+        if not self._overlay and not self._popup:
+            self.grab_desktop()
+
+    @pyqtSlot(int)
+    def overviewPick(self, n):
+        """áttekintő: kattintás egy asztalra — oda vált, és bezárul"""
+        self.hideMenu()
+        self.x.set_desktop(n)
+        QTimer.singleShot(80, self.poll_windows)
+
+    @pyqtSlot(int)
+    def activateWindow(self, wid):
+        self.hideMenu()
+        self.x.activate(wid)
+        QTimer.singleShot(120, self.poll_windows)
+
+    # --- dokk: rögzített kedvencek + futó programok ---
+    def _load_pins(self):
+        d = ui.load_json(DOCK_FILE, None)
+        if isinstance(d, dict) and isinstance(d.get("pinned"), list):
+            return [str(x) for x in d["pinned"] if isinstance(x, str)]
+        return list(DOCK_DEFAULT)
+
+    def update_dock(self):
+        apps = {a["id"]: a for a in self._apps}
+        groups, order = {}, []
+        for w in self._windows:
+            key = w.get("appId") or ("cls:" + (w.get("cls") or w.get("inst") or str(w["id"])).lower())
+            if key not in groups:
+                groups[key] = []
+                order.append(key)
+            groups[key].append(w)
+        out = []
+        for pid in self._pins:
+            a = apps.get(pid)
+            if a is None or (not a.get("installed", True) and pid not in groups):
+                continue
+            out.append(self._dock_item(pid, a, groups.pop(pid, []), True))
+        for key in order:
+            if key in groups:
+                out.append(self._dock_item(key, apps.get(key), groups[key], False))
+        if out != self._dock:
+            self._dock = out
+            self.dockChanged.emit()
+            if self._dock_menu:
+                cur = next((d for d in out if d["key"] == self._dock_menu.get("key")), None)
+                if cur is not None and cur != self._dock_menu:
+                    self._dock_menu = cur
+                    self.dockMenuChanged.emit()
+
+    def _dock_item(self, key, app, wins, pinned):
+        w0 = wins[0] if wins else {}
+        return {"key": key, "appId": app["id"] if app else "", "pinned": pinned,
+                "name": (app or {}).get("name") or w0.get("title") or key,
+                "icon": (app or {}).get("icon") or w0.get("icon") or "app",
+                "iconFile": (app or {}).get("iconFile") or w0.get("iconFile") or "",
+                "windows": [{"id": w["id"], "title": w["title"], "active": w["active"], "hidden": w["hidden"],
+                             "desktop": w.get("desktop", -1)} for w in wins],
+                "active": any(w["active"] and not w["hidden"] for w in wins)}
+
+    @pyqtSlot(str)
+    def dockClick(self, key):
+        it = next((d for d in self._dock if d["key"] == key), None)
+        if it is None:
+            return
+        wins = it["windows"]
+        if not wins:
+            if it["appId"]:
+                self.launch(it["appId"])
+            return
+        here = [w for w in wins if w["desktop"] in (-1, self._desk[0])] or wins
+        act = next((i for i, w in enumerate(here) if w["active"] and not w["hidden"]), -1)
+        if act >= 0 and len(here) == 1:
+            self.x.minimize(here[0]["id"])                        # az egyetlen, aktív ablak: kis méretre
+        else:
+            self.x.activate(here[(act + 1) % len(here)]["id"])     # több ablak: sorban a következő
+        QTimer.singleShot(120, self.poll_windows)
+
+    @pyqtSlot(str, bool)
+    def dockPin(self, app_id, on):
+        pins = [p for p in self._pins if p != app_id]
+        if on:
+            pins.append(app_id)
+        self._pins = pins
+        try:
+            ui.save_json(DOCK_FILE, {"pinned": pins})
+        except OSError:
+            pass
+        self.update_dock()
+
+    @pyqtSlot(str, int)
+    def dockMove(self, app_id, d):
+        """rögzített ikon áthelyezése balra (-1) / jobbra (+1)"""
+        if app_id not in self._pins:
+            return
+        i = self._pins.index(app_id)
+        j = max(0, min(len(self._pins) - 1, i + d))
+        if i != j:
+            self._pins.insert(j, self._pins.pop(i))
+            try:
+                ui.save_json(DOCK_FILE, {"pinned": self._pins})
+            except OSError:
+                pass
+            self.update_dock()
+
+    @pyqtSlot(str, int)
+    def dockMenuOpen(self, key, gx):
+        """jobb gomb a dokkon: a menü a dokk fölött, az ikon fölé igazítva"""
+        it = next((d for d in self._dock if d["key"] == key), None)
+        if it is None:
+            return
+        if self.dockmenu.isVisible() and self._dock_menu.get("key") == key:
+            self._hide_popups()
+            return
+        self._dock_menu = it
+        self.dockMenuChanged.emit()
+        self._dockmenu_x = gx
+        self._place_dockmenu(gx)
+        self._hidden_at.pop("dockmenu", None)
+        self.togglePopup("dockmenu")
+
+    def _place_dockmenu(self, gx):
+        sw, sh = self.x.screen_size()
+        h = max(60, int(self.dockmenu.rootObject().property("implicitHeight") or 200))
+        w = 280
+        self.dockmenu.setGeometry(max(6, min(sw - w - 6, int(gx) - w // 2)), sh - DOCK_HEIGHT - h + 2, w, h)
+
+    @pyqtSlot(str)
+    def dockCloseAll(self, key):
+        it = next((d for d in self._dock if d["key"] == key), None)
+        for w in (it or {}).get("windows", []):
+            self.x.close(w["id"])
+        QTimer.singleShot(200, self.poll_windows)
 
     def tick_programs(self):
         """a Programkezelő változásai: új / eltávolított program (a /data/programs mappája), illetve
@@ -590,6 +874,8 @@ class Shell(QObject):
             self._icon_cache = {}
             self._icon_tries = {}
             self.appsChanged.emit()
+            if hasattr(self, "dockv"):
+                self.update_dock()
 
     @pyqtSlot(str)
     def launch(self, app_id):
@@ -643,7 +929,8 @@ class Shell(QObject):
 
     # --- felugrók: értesítésközpont, naptár ---
     def _hide_popups(self):
-        for name, v in (("center", self.center), ("calendar", self.cal), ("sound", self.snd), ("clip", self.clipv)):
+        for name, v in (("center", self.center), ("calendar", self.cal), ("sound", self.snd), ("clip", self.clipv),
+                        ("power", self.powerv), ("dockmenu", self.dockmenu)):
             if v.isVisible():
                 v.hide()
         if self._popup:
@@ -652,14 +939,15 @@ class Shell(QObject):
 
     @pyqtSlot(str)
     def togglePopup(self, name):
-        v = {"center": self.center, "calendar": self.cal, "sound": self.snd, "clip": self.clipv}[name]
+        v = {"center": self.center, "calendar": self.cal, "sound": self.snd, "clip": self.clipv, "power": self.powerv,
+             "dockmenu": self.dockmenu}[name]
         if v.isVisible():
             self._hide_popups()
         elif not self._recent(name):
             self._hide_popups()
             self.hideMenu()
-            if name == "calendar":
-                self.cal.rootObject().reset()
+            if name in ("calendar", "power"):
+                v.rootObject().reset()
             # a felugró ablak idejére a buborékok eltűnnek (az értesítésközpontban úgyis látszanak)
             if self._toasts:
                 self._toasts = []
@@ -698,10 +986,11 @@ class Shell(QObject):
             self.desktopChanged.emit()
             self.write_state()
         for i in w:
-            i["icon"], i["iconFile"] = self._icon_for(i)
+            i["icon"], i["iconFile"], i["appId"] = self._icon_for(i)
         if w != self._windows:
             self._windows = w
             self.windowsChanged.emit()
+            self.update_dock()
             self.write_state()
 
     def _icon_for(self, w):
@@ -714,19 +1003,23 @@ class Shell(QObject):
         hit = self._resolve_icon(w, key)
         tries = self._icon_tries.get(key, 0) + 1
         self._icon_tries[key] = tries
-        if hit != ("app", "") or tries >= 10:      # az ablak ikonja a megjelenés után is jöhet: néhányszor újra
+        if hit[:2] != ("app", "") or tries >= 10:      # az ablak ikonja a megjelenés után is jöhet: néhányszor újra
             self._icon_cache[key] = hit
         return hit
 
     def _resolve_icon(self, w, key):
+        """(Fúzió-ikon, ikonfájl, program-azonosító) — a program a dokk csoportosításához (0.0.87)"""
         names = {n.lower() for n in (w.get("cls"), w.get("inst")) if n}
         names |= {n[:-4] for n in names if n.endswith(".exe")}
-        for n in names:
-            if n in CLASS_ICONS:
-                return CLASS_ICONS[n], ""
+        app_id = next((CLASS_APPS[n] for n in names if n in CLASS_APPS), "")
         for a in self._apps:
             if a.get("type") == "fusion" and (a.get("exec") or "").split(" ")[0].lower() in names:
-                return a.get("icon") or "app", ""
+                app_id = app_id or a["id"]
+                icon = next((CLASS_ICONS[n] for n in names if n in CLASS_ICONS), a.get("icon") or "app")
+                return icon, "", app_id
+        for n in names:
+            if n in CLASS_ICONS:
+                return CLASS_ICONS[n], "", app_id
         for a in self._apps:
             if not a.get("installed") or not a.get("pid"):
                 continue
@@ -736,11 +1029,11 @@ class Shell(QObject):
                     keys |= {k.lower(), k.lower().rsplit(".", 1)[-1]}
             if names & keys:
                 if a.get("iconFile"):
-                    return a.get("icon") or "app", a["iconFile"]
+                    return a.get("icon") or "app", a["iconFile"], a["id"]
                 own = self._window_icon(w, key)
-                return (a.get("icon") or "app", own) if own else (a.get("icon") or "app", "")
+                return (a.get("icon") or "app", own or "", a["id"])
         own = self._window_icon(w, key)
-        return ("app", own) if own else ("app", "")
+        return "app", own or "", app_id
 
     def _window_icon(self, w, key):
         """az ablak saját ikonja PNG-ként a futásidejű mappában (a QML fájlként tölti be)"""
@@ -858,7 +1151,7 @@ class Shell(QObject):
 
     def _place_toast(self):
         h = max(10, int(self.toast.rootObject().property("implicitHeight") or 10))
-        self.toast.setGeometry(self.sw - TOAST_W - 10, self.sh - PANEL_HEIGHT - h - 10, TOAST_W, h)
+        self.toast.setGeometry(self.sw - TOAST_W - 10, TOPBAR_HEIGHT + 8, TOAST_W, h)
 
     def local_note(self, icon, summary, body="", action=None, urgency=1):
         self.add_notification("Fúzió", 0, icon, summary, body, [], urgency, -1, local_action=action)
@@ -984,6 +1277,7 @@ class Shell(QObject):
 
     def write_state(self, last=None):
         st = {"pid": os.getpid(), "ready": getattr(self, "_ready", False), "menu": self._menu_open,
+              "overlay": self._overlay, "dock": [d["key"] + ("*" if d["windows"] else "") for d in self._dock],
               "popup": self._popup, "windows": len(self._windows), "notifications": len(self._notes),
               "desktop": self._desk[0], "desktops": self._desk[1], "clips": len(self._clips),
               "windesk": {w["title"][:40]: w.get("desktop", -1) for w in self._windows},
@@ -1029,6 +1323,8 @@ def main():
     shell.snapper = Snapper(QML, app)       # ablakok igazítása a képernyő széléhez (0.0.55)
     ui.on_signal(app, signal.SIGUSR1, shell.toggleMenu)
     ui.on_signal(app, signal.SIGUSR2, shell.toggleClips)
+    ui.on_signal(app, signal.SIGRTMIN + 1, shell.toggleLibrary)      # fusion-shell library (Super+A)
+    ui.on_signal(app, signal.SIGRTMIN + 2, shell.toggleOverview)     # fusion-shell overview (Super+W)
     shell.watch_clipboard()
     QTimer.singleShot(15000, shell.refresh_file_index)   # a fájlkereső indexe az indulás után kicsivel
     try:
@@ -1042,7 +1338,8 @@ def main():
     shell.write_state()
     timers = []
     for ms, fn in ((1000, shell.tick_clock), (500, shell.poll_windows), (2000, shell.tick_devices), (5000, shell.tick_wifi),
-                   (2000, shell.dash.tick_fast), (5000, shell.tick_dash), (3000, shell.tick_programs), (5000, shell.tick_screen)):
+                   (2000, shell.dash.tick_fast), (5000, shell.tick_dash), (3000, shell.tick_programs), (5000, shell.tick_screen),
+                   (15000, shell.tick_thumbs)):
         t = QTimer(app)
         t.timeout.connect(fn)
         t.start(ms)
@@ -1071,7 +1368,7 @@ def main():
         Shell-objektum még él — különben a kötések „Cannot read property … of null” sorokkal töltik a naplót"""
         for t in timers:
             t.stop()
-        for name in ("toast", "snd", "cal", "center", "menu", "panel", "desk"):
+        for name in ("toast", "snd", "cal", "center", "powerv", "dockmenu", "clipv", "overview", "library", "menu", "dockv", "panel", "desk"):
             v = getattr(shell, name, None)
             if v is not None:
                 v.hide()

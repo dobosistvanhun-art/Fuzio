@@ -446,7 +446,17 @@ if xrun xdpyinfo >/dev/null 2>&1 && [ -x /usr/lib/fusion/desktop/shell/fusion-sh
     mv=$(urun xwininfo -name "Fusion Start" 2>/dev/null | grep -c IsViewable)
     urun fusion-shell menu; sleep 1
     echo "FUSION-M6: SHELL ready=$([ -e /run/user/1000/fusion-shell.ready ] && echo yes || echo no) wait=${i}s panel=$(printf '%s' "$pw" | grep -c IsViewable) width=$(printf '%s' "$pw" | sed -n 's/.*Width: //p') menu=$mv"
-    echo "FUSION-M6: X11 $(printf '%s' "$strut" | grep -o '_NET_WM_WINDOW_TYPE_DOCK') strut=$(printf '%s' "$strut" | grep -o 'STRUT_PARTIAL(CARDINAL) = [0-9, ]*' | cut -d= -f2 | cut -d, -f4 | tr -d ' ')"
+    # 0.0.87 (COSMIC-szerű): a „Fusion Panel” a felső sáv (fent foglal: 3. érték), a „Fusion Dock” lent (4. érték)
+    dstrut=$(urun sh -c 'xprop -id $(xwininfo -name "Fusion Dock" | sed -n "s/.*Window id: \(0x[0-9a-f]*\).*/\1/p") _NET_WM_STRUT_PARTIAL' 2>/dev/null)
+    echo "FUSION-M6: X11 $(printf '%s' "$strut" | grep -o '_NET_WM_WINDOW_TYPE_DOCK') top=$(printf '%s' "$strut" | grep -o 'STRUT_PARTIAL(CARDINAL) = [0-9, ]*' | cut -d= -f2 | cut -d, -f3 | tr -d ' ') dock=$(printf '%s' "$dstrut" | grep -o 'STRUT_PARTIAL(CARDINAL) = [0-9, ]*' | cut -d= -f2 | cut -d, -f4 | tr -d ' ') dockview=$(winview "Fusion Dock")"
+    # programtár (Super+A) és áttekintő (Super+W): a Shell állapota és az ablak; a kompozitor (picom) a profil szerint
+    urun fusion-shell library; sleep 2
+    lv=$(winview "Fúzió Programok"); lo=$(python3 -c 'import json; print(json.load(open("/run/user/1000/fusion-shell.state")).get("overlay"))' 2>/dev/null)
+    urun fusion-shell overview; sleep 2
+    ovv=$(winview "Fúzió Asztalok"); oo=$(python3 -c 'import json; print(json.load(open("/run/user/1000/fusion-shell.state")).get("overlay"))' 2>/dev/null)
+    urun fusion-shell overview; sleep 1
+    echo "FUSION-M6: COSMIC library=$lv/$lo overview=$ovv/$oo keys=$(grep -c 'exec:fusion-shell \(library\|overview\)' /etc/jwm/system.jwmrc) dock=$(python3 -c 'import json; print(len(json.load(open("/run/user/1000/fusion-shell.state")).get("dock", [])))' 2>/dev/null)"
+    echo "FUSION-M6: STYLE picom=$(pgrep -u fusion -x picom >/dev/null && echo fut || echo nem) mode=$(urun fusion-style --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["backend"])' 2>/dev/null) include=$([ -r /home/fusion/.cache/fusion/style/jwm-style.xml ] && echo van || echo nincs)"
     # Letöltések mappa: a munkamenet beállítja (XDG), és egy Flatpak-program (homokozó, xdg-download) ide ment
     echo "FUSION-M6: USERDIRS $(grep '^XDG_DOWNLOAD_DIR=' /home/fusion/.config/user-dirs.dirs 2>/dev/null) dir=$([ -d /home/fusion/Letöltések ] && echo van || echo nincs)"
     urun timeout 120 sh /usr/lib/fusion/programs/tests/flatpak-download-test.sh /tmp/fusion-fpdl 2>&1 | grep '^DL ' | sed 's/^/FUSION-M6: FLATPAK-/'
@@ -598,7 +608,7 @@ print("n=%d %s" % (len(fs), ",".join(out)))' 2>&1)
     # 0.0.55: gyorskereső — a Start menü fájlokat is talál (név szerint, ékezet nélkül is)
     runuser -u fusion -- sh -c 'mkdir -p /home/fusion/Projektek/kereso && echo x > "/home/fusion/Projektek/kereso/Fúzió keresőpróba.txt"'
     fnd=$(urun python3 -c 'import sys; sys.path.insert(0, "/usr/lib/fusion/desktop/lib"); from fusion import filesearch as fs; ix = fs.build(); r = fs.search(ix, "fuzio keresoproba"); print("n=%d hit=%s" % (len(ix), r[0]["folder"] + "/" + r[0]["name"] if r else "nincs"))' 2>&1 | tail -n 1)
-    echo "FUSION-T1: FILESEARCH $fnd menu=$(grep -c 'shell.searchFiles' /usr/lib/fusion/desktop/shell/qml/StartMenu.qml)"
+    echo "FUSION-T1: FILESEARCH $fnd menu=$(grep -c 'shell.searchFiles' /usr/lib/fusion/desktop/shell/qml/Launcher.qml)"
     rm -rf /home/fusion/Projektek/kereso
     # 0.0.55: ablak igazítása a képernyő széléhez — a címsornál fogva a bal szélre, a tetejére, majd vissza középre
     urun xterm -T snapproba -geometry 70x20+300+200 -e sleep 90 >/dev/null 2>&1 &

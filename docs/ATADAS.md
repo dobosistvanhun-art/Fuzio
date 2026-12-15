@@ -9,6 +9,21 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-15 — 0.0.87: COSMIC-szerű asztal X11-en
+- ZBook 0.0.86: Nouveau, `0a` a bootkor és ébredés után, csak NVK, NumLock — mind rendben (István). Egyhetes próbaüzem fut.
+- **István döntései:** a COSMIC (csak Wayland) nem jön, az X11 + JWM marad, de „mintha COSMIC lenne”; elemek: megjelenés,
+  felső sáv + alsó dokk, indító + programtár, munkaterület-áttekintő (automatikus csempézés: nem).
+- Shell: `TopBar.qml` (az ablak neve „Fusion Panel” maradt), `Dock.qml` + `DockMenu.qml` (`~/.config/fusion/dock.json`),
+  `Launcher.qml` (a `StartMenu.qml` helyett), `Library.qml` (Super+A), `Overview.qml` (Super+W, asztalképek, áthúzás),
+  `PowerPopup.qml`; `fusion-shell library|overview` (SIGRTMIN+1/+2); a `Panel.qml` és a `StartMenu.qml` törölve.
+- Megjelenés: `fusion.style` + `fusion-style` (kiemelőszín, sarkok, kompozitor), picom (`session.compositor` a profilokban:
+  glx / xrender / off), JWM `<Include>$HOME/.cache/fusion/style/jwm-style.xml`, `Theme.qml` a `fusionStyle`-ból;
+  Beállítások → Asztal → Megjelenés. A `fusion-gpu-clock` naplójavítása is itt.
+- Próba (felhőben, Xvfb + JWM + picom xrender): minden új ablak, Super→Super+A váltás, ablak áthúzása az áttekintőben,
+  dokk-csoportosítás, kiemelőszín; `hwprobe-test.sh` 43/43, `fusion-api-test.py` 79/79, Beállítások önteszt.
+  **Nem próbált:** ZBook (picom glx Nouveau-n: sebesség, LightBurn, SolidCraft, videó), valódi Super-billentyű, QEMU.
+- Ellenőrzés: `docs/W7-cosmic-asztal.md`.
+
 ## 2026-12-15 — 0.0.86: a Nouveau az alap NVIDIA-driver, a 470 tartalék; NumLock
 - `0f` mérés (0.0.85): az órajel beállt, a glmark2 vége felé az X leállt (kernel GPU-hibát nem jelzett) → a `0f`
   nem stabil. **István döntése:** Nouveau `0a` az alap (próbaüzem, ~1 hét), a 470 tartalék.

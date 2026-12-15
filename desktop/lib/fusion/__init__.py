@@ -13,6 +13,7 @@ fedi el; csak ott ad saját felületet, ahol a Fúziónak saját tudása van.
     fusion.printers    papírnyomtatók (CUPS)
     fusion.users       felhasználók (a fusion-users rootrésszel)
     fusion.x11         ablakok (EWMH) — a Shell és a Feladatkezelő közös alapja
+    fusion.style       a Desktop megjelenése: kiemelőszín, lekerekítés, kompozitor (0.0.87)
     fusion.permissions a jogosultság-ellenőrzés helye (most mindent engedélyez)
 
 A rendszerképben a csomag a /usr/lib/fusion/desktop/lib/fusion alatt van, és a Python mindenhol látja

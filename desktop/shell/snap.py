@@ -15,6 +15,7 @@ from PyQt6.QtGui import QColor, QRegion
 from PyQt6.QtQuick import QQuickView
 
 from fusion.x11 import X11
+import fusion_ui as ui
 
 EDGE = 2           # képpont: ennyire a széltől számít a mutató a szélen
 IDLE_MS, DRAG_MS = 120, 40
@@ -46,7 +47,7 @@ class Snapper(QObject):
             from PyQt6.QtCore import Qt
             F = Qt.WindowType
             v.setFlags(F.FramelessWindowHint | F.WindowStaysOnTopHint | F.WindowDoesNotAcceptFocus | F.WindowTransparentForInput)
-            v.setColor(QColor("#2f81f7"))
+            v.setColor(QColor(ui.style_props().get("accent") or "#2f81f7"))     # a kiemelőszín (0.0.87)
             v.setSource(QUrl.fromLocalFile(os.path.join(self.qml_dir, "SnapPreview.qml")))
             self.preview = v
         x, y, w, h = r

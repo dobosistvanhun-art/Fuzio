@@ -11,3 +11,5 @@ display.kernel_modules = i915
 gl.max = mesa
 vulkan.max = mesa
 display.xorg_driver = modesetting
+# kompozitor (0.0.87, picom: lekerekített sarkok, árnyék): GPU-val (OpenGL)
+session.compositor = glx

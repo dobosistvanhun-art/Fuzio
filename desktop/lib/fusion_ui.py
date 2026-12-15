@@ -142,11 +142,26 @@ def create_app(name, title, icon="app", software_ok=True):
     engine = QQmlApplicationEngine()
     engine.addImportPath(QML_DIR)
     engine.rootContext().setContextProperty("fusionIconDir", QUrl.fromLocalFile(ICON_DIR + "/").toString())
+    set_style(engine.rootContext())
     sysobj = Sys()
     engine.rootContext().setContextProperty("fusionSys", sysobj)
     app._fusion_keep = [sysobj]
     _quit_on_signals(app)
     return app, engine
+
+
+def style_props():
+    """a megjelenés (0.0.87): kiemelőszín, lekerekítés — Theme.qml a `fusionStyle` környezeti tulajdonságból olvassa"""
+    try:
+        from fusion import style
+        return style.qml()
+    except Exception:
+        return {}
+
+
+def set_style(ctx):
+    """egy QML-környezetbe (QQmlApplicationEngine / QQuickView gyökér-környezete) a megjelenés"""
+    ctx.setContextProperty("fusionStyle", style_props())
 
 
 def load(engine, qml_file):

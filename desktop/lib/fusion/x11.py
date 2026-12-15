@@ -4,14 +4,16 @@ A Fúzió Shell ezen át látja és kezeli az ablakokat — ablakkezelőtől fü
 az EWMH szabvány szerint (_NET_CLIENT_LIST, _NET_ACTIVE_WINDOW, _NET_CLOSE_WINDOW):
   - ablaklista a tálcához (cím, osztály, aktív, kis méretre tett), az ablak saját ikonja
   - ablak aktiválása, kis méretre tétele, bezárása
-  - a Shell saját ablakainak típusa: panel (dock + képernyősáv-foglalás),
+  - a Shell saját ablakainak típusa: felső sáv és dokk (dock + képernyősáv-foglalás, fent / lent),
     lebegő ablak (Start menü, értesítés, felugró)
   - asztalok (munkaterületek, 0.0.54): az aktuális asztal, váltás, ablak áthelyezése másik asztalra
     (_NET_CURRENT_DESKTOP, _NET_NUMBER_OF_DESKTOPS, _NET_WM_DESKTOP)
 """
 from Xlib import X, Xatom, display, protocol
 
-PANEL_HEIGHT = 40
+# 0.0.87 (COSMIC-szerű): felső sáv + alsó dokk — mindkettő foglal sávot a képernyő szélén
+TOPBAR_HEIGHT = 34
+DOCK_HEIGHT = 66           # a dokk sávja (a dokk maga lebeg benne: 54 px + térköz)
 
 ATOMS = ("_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "UTF8_STRING",
          "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_NORMAL",
@@ -53,15 +55,17 @@ class X11:
     def _set_atoms(self, win, prop, atoms):
         win.change_property(self.a[prop], Xatom.ATOM, 32, [self.a[x] for x in atoms])
 
-    def setup_panel(self, xid, height=PANEL_HEIGHT):
-        """dock típus + a képernyő alján foglalt sáv (az ablakkezelő nem tesz alá ablakot)"""
+    def setup_panel(self, xid, height, edge="bottom"):
+        """dock típus + a képernyő tetején / alján foglalt (teljes szélességű) sáv — az ablakkezelő nem tesz alá ablakot,
+        a teljes méretre nagyított ablak sem lóg bele"""
         w, _h = self.screen_size()
         win = self.d.create_resource_object("window", xid)
         self._set_atoms(win, "_NET_WM_WINDOW_TYPE", ["_NET_WM_WINDOW_TYPE_DOCK"])
         self._set_atoms(win, "_NET_WM_STATE", ["_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER", "_NET_WM_STATE_ABOVE"])
-        win.change_property(self.a["_NET_WM_STRUT"], Xatom.CARDINAL, 32, [0, 0, 0, height])
+        top, bottom = (height, 0) if edge == "top" else (0, height)
+        win.change_property(self.a["_NET_WM_STRUT"], Xatom.CARDINAL, 32, [0, 0, top, bottom])
         win.change_property(self.a["_NET_WM_STRUT_PARTIAL"], Xatom.CARDINAL, 32,
-                            [0, 0, 0, height, 0, 0, 0, 0, 0, 0, 0, w - 1])
+                            [0, 0, top, bottom, 0, 0, 0, 0, 0, w - 1 if top else 0, 0, w - 1 if bottom else 0])
         win.change_property(self.a["_NET_WM_DESKTOP"], Xatom.CARDINAL, 32, [0xFFFFFFFF])
         self.d.flush()
 
@@ -123,7 +127,7 @@ class X11:
         if v is not None and len(v) >= 4 * (cur + 1):
             return tuple(int(i) for i in v[4 * cur:4 * cur + 4])
         w, h = self.screen_size()
-        return 0, 0, w, h - PANEL_HEIGHT
+        return 0, TOPBAR_HEIGHT, w, h - TOPBAR_HEIGHT - DOCK_HEIGHT
 
     def frame(self, wid):
         """az ablak kerettel együtti helye: (x, y, szélesség, magasság) és a keret (bal, jobb, fent, lent)"""

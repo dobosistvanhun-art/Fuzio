@@ -69,6 +69,7 @@ class Shot(QObject):
         self.full.save(tmp, "PNG")
         v = QQuickView()
         v.rootContext().setContextProperty("shot", self)
+        ui.set_style(v.rootContext())
         v.rootContext().setContextProperty("shotImage", QUrl.fromLocalFile(tmp).toString() + "?" + str(time.time()))
         v.engine().addImportPath(ui.QML_DIR)
         v.setTitle("Fúzió Képernyőkép")

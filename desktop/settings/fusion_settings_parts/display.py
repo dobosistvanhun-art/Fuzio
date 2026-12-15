@@ -101,6 +101,35 @@ class DisplayMixin:
                 f.write(color + "\n")
             ui.run(["xsetroot", "-solid", color], timeout=3)
 
+    # --- Megjelenés (0.0.87, COSMIC-szerű): kiemelőszín, lekerekítés, kompozitor — fusion.style, fusion-style ---
+    @pyqtSlot(result="QVariant")
+    def styleState(self):
+        from fusion import style
+        st = style.load()
+        return {"accent": st["accent"], "corners": st["corners"], "compositor": st["compositor"],
+                "backend": style.compositor_backend(),
+                "accents": [{"id": i, "name": n, "color": c} for i, n, c in style.ACCENTS],
+                "cornerList": [{"id": i, "name": n} for i, n, _a, _b in style.CORNERS]}
+
+    @pyqtSlot(str, "QVariant", result=str)
+    def setStyle(self, key, value):
+        """mentés, majd érvényesítés a futó munkamenetben (a JWM és a Shell újraolvas, a picom újraindul);
+        a már nyitott Fúzió-programok a következő indításukkor kapják meg"""
+        from fusion import style
+        try:
+            if key == "accent":
+                style.save(accent=str(value))
+            elif key == "corners":
+                style.save(corners=str(value))
+            elif key == "compositor":
+                style.save(compositor=bool(value))
+            else:
+                return f"ismeretlen beállítás: {key}"
+        except (OSError, ValueError) as e:
+            return str(e)
+        ui.spawn(["fusion-style", "apply"])
+        return ""
+
     @pyqtSlot(result=bool)
     def dashboard(self):
         return _read(os.path.join(ui.CONFIG, "dashboard"), "on") != "off"

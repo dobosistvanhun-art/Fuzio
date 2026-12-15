@@ -166,7 +166,7 @@ Rectangle {
                 id: pfl
                 width: parent.width
                 // a kártya alja a képernyő (a tálca feletti rész) aljáig érhet: a kártya helye a Flow-ban + fejléc + csoportfülek
-                height: Math.min(pcol.implicitHeight, Math.max(150, desk.height - (dflow.y + pg.y) - 42 - pfl.y - 12 - 16))
+                height: Math.min(pcol.implicitHeight, Math.max(150, desk.height - shell.dockBand - (dflow.y + pg.y) - 42 - pfl.y - 12 - 16))
                 contentHeight: pcol.implicitHeight; clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: contentHeight > height

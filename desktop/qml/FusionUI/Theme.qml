@@ -1,5 +1,7 @@
 // Fúzió — FusionDark téma (a Fúzió Desktop minden programja ezt használja)
-// GUI-elv: gyors, egyszerű, informatív; nincs áttetszőség, felesleges animáció, erőltetett kerekítés.
+// GUI-elv: gyors, egyszerű, informatív; nincs áttetszőség, felesleges animáció.
+// 0.0.87 (COSMIC-szerű): a kiemelőszín és a lekerekítés a felhasználóé (Beállítások → Asztal → Megjelenés) —
+// a fusion_ui a `fusionStyle` környezeti tulajdonságba teszi; nélküle az alapértékek.
 pragma Singleton
 import QtQuick
 
@@ -14,8 +16,9 @@ QtObject {
     readonly property color mark: "#e3b341"       // kijelölt (megjelölt) fájl
     readonly property color text: "#e6edf3"
     readonly property color dim: "#8b949e"
-    readonly property color accent: "#2f81f7"
-    readonly property color accentDim: "#1f4f8f"
+    readonly property var _st: typeof fusionStyle !== "undefined" && fusionStyle ? fusionStyle : ({})
+    readonly property color accent: _st.accent || "#2f81f7"
+    readonly property color accentDim: _st.accentDim || "#1f4f8f"
     readonly property color ok: "#3fb950"
     readonly property color warn: "#d29922"
     readonly property color danger: "#f85149"
@@ -24,6 +27,6 @@ QtObject {
     readonly property int fs: 13          // alap betűméret (px)
     readonly property int fsSmall: 11
     readonly property int fsBig: 16
-    readonly property int radius: 3
+    readonly property int radius: _st.radius !== undefined ? _st.radius : 3
     readonly property int row: 24         // listasor magassága
 }

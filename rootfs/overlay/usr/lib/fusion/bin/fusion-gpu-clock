@@ -9,7 +9,8 @@
 #  Kikapcsolás egy indításra: fusion.gpu.pstate=off a kernel parancssorában (vagy egy szint: fusion.gpu.pstate=07).
 # =============================================================================
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-log() { logger -t fusion-gpu-clock -- "$*"; printf '%s\n' "$*"; }
+# a naplóba egyszer: a szolgáltatás kimenete is a naplóba menne, ezért a képernyőre csak terminálból
+log() { logger -t fusion-gpu-clock -- "$*"; [ -t 1 ] && printf '%s\n' "$*"; return 0; }
 
 v=$( . /run/fusion/hardware/display.env 2>/dev/null; printf '%s' "${FUSION_PROFILE_GPU_PSTATE:-}" )
 for a in $(cat /proc/cmdline 2>/dev/null); do
@@ -24,7 +25,13 @@ grep -qs '^nouveau ' /proc/modules || exit 0
 # a nouveau debugfs-fájlja a modul betöltése után kis késéssel jelenik meg
 i=0
 while [ $i -lt 20 ]; do
-    out=$(/usr/lib/fusion/bin/fusion-admin gpu pstate set "$v" 2>&1) && { log "GPU-órajel: $v → $(printf '%s\n' "$out" | sed -n 's/^AC: //p')"; exit 0; }
+    if out=$(/usr/lib/fusion/bin/fusion-admin gpu pstate set "$v" 2>&1); then
+        # az átállás egy pillanat: a mért órajel („AC:” sor) utána olvasva
+        sleep 1
+        now=$(/usr/lib/fusion/bin/fusion-admin gpu pstate list 2>/dev/null | sed -n 's/^AC: //p')
+        log "GPU-órajel: $v → ${now:-?}"
+        exit 0
+    fi
     case "$out" in *"nincs Nouveau pstate fájl"*) sleep 0.5; i=$((i + 1)) ;; *) break ;; esac
 done
 log "GPU-órajel nem állítható ($v): $out"

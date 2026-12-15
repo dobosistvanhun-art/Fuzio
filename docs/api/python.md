@@ -17,7 +17,8 @@
 | `fusion.jobs` | `start()`, `state()`, `list_jobs()`, `parse_line()` — [feladatok.md](feladatok.md) |
 | `fusion.notify` | `send(cím, szöveg, ikon, program, sürgősség, ms)` — `org.freedesktop.Notifications` |
 | `fusion.ui` | `render_mode()`, `render_forced()`, `RENDER_FILE` — a felület rajzolása (Qt nélkül) |
-| `fusion.x11` | `X11` — ablakok (EWMH); a Shell és a Feladatkezelő közös alapja |
+| `fusion.x11` | `X11` — ablakok (EWMH); a Shell és a Feladatkezelő közös alapja; `setup_panel(xid, magasság, "top"|"bottom")`, `TOPBAR_HEIGHT`, `DOCK_HEIGHT` (0.0.87) |
+| `fusion.style` | `load()`, `save(accent=, corners=, compositor=)`, `qml()`, `picom_conf()`, `jwm_style()`, `write_session()`, `ACCENTS`, `CORNERS` — a megjelenés (0.0.87); parancssor: `fusion-style` |
 | `fusion.permissions` | `check(program, képesség)` a leírás szerint (a FusionOS saját hívója mindent; ismeretlen program semmit), `of(leírás)`, `summary(id)`, `caller()` — M9 |
 | `fusion.cli` | a `fusion` parancs — [cli.md](cli.md) |
 

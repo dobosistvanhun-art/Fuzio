@@ -10,3 +10,5 @@ display.driver = modesetting
 display.server = x11
 gl.max = software
 vulkan.max = none
+# kompozitor (0.0.87, picom: lekerekített sarkok, árnyék): GPU nélkül is működő XRender
+session.compositor = xrender
