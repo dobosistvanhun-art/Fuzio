@@ -176,6 +176,8 @@ if xrun xdpyinfo >/dev/null 2>&1; then
     wm=$(pgrep -x -u fusion jwm >/dev/null && echo jwm || echo none)
     echo "FUSION-M2: WM $wm"
     echo "FUSION-M2: XKB $(xrun setxkbmap -query 2>/dev/null | sed -n 's/^layout:[[:space:]]*//p')"
+    # NumLock a munkamenet indulásakor (0.0.86, numlockx az xinitrc-ben)
+    echo "FUSION-M2: NUMLOCK $(xrun xset q 2>/dev/null | sed -n 's/.*Num Lock:[[:space:]]*\([a-z]*\).*/\1/p' | head -n 1)"
 else
     echo "FUSION-M2: XORG down"
     tail -n 25 /home/fusion/.local/share/fusion/session.log 2>/dev/null | sed 's/^/FUSION-M2:   /'

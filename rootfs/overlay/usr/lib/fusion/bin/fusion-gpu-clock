@@ -1,0 +1,31 @@
+#!/bin/sh
+# =============================================================================
+#  Fúzió — fusion-gpu-clock: a kijelzőprofil GPU-órajele (gpu.pstate) a bootkor és ébredés után (0.0.86)
+#
+#  A Hardware Layer a profil kulcsát FUSION_PROFILE_GPU_PSTATE néven a display.env-be írja (pl. a Nouveau-profil:
+#  below-top). Ez a parancs a fusion-admin gpu pstate set útján érvényesíti — csak ha a profil kéri, és csak ha a
+#  driver ad órajel-szinteket. Nincs kulcs / nincs pstate fájl (Intel, VM, 470, GSP-s NVIDIA): nem csinál semmit.
+#  Rendszerindításkor: fusion-gpu-clock.service; ébredéskor: /usr/lib/systemd/system-sleep/fusion (post).
+#  Kikapcsolás egy indításra: fusion.gpu.pstate=off a kernel parancssorában (vagy egy szint: fusion.gpu.pstate=07).
+# =============================================================================
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+log() { logger -t fusion-gpu-clock -- "$*"; printf '%s\n' "$*"; }
+
+v=$( . /run/fusion/hardware/display.env 2>/dev/null; printf '%s' "${FUSION_PROFILE_GPU_PSTATE:-}" )
+for a in $(cat /proc/cmdline 2>/dev/null); do
+    case "$a" in fusion.gpu.pstate=*) v=${a#fusion.gpu.pstate=}; log "parancssorból: $v" ;; esac
+done
+case "$v" in
+    ''|off|none) exit 0 ;;
+    auto|below-top|[0-9a-f][0-9a-f]) ;;
+    *) log "érvénytelen gpu.pstate: $v — kihagyva"; exit 0 ;;
+esac
+grep -qs '^nouveau ' /proc/modules || exit 0
+# a nouveau debugfs-fájlja a modul betöltése után kis késéssel jelenik meg
+i=0
+while [ $i -lt 20 ]; do
+    out=$(/usr/lib/fusion/bin/fusion-admin gpu pstate set "$v" 2>&1) && { log "GPU-órajel: $v → $(printf '%s\n' "$out" | sed -n 's/^AC: //p')"; exit 0; }
+    case "$out" in *"nincs Nouveau pstate fájl"*) sleep 0.5; i=$((i + 1)) ;; *) break ;; esac
+done
+log "GPU-órajel nem állítható ($v): $out"
+exit 0

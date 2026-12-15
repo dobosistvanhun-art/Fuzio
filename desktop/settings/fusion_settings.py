@@ -36,6 +36,8 @@ def selftest():
     d = sb.devices()
     print("FUSION-SETTINGS: DEVICES " + " ".join(f"{r['role']}={'on:' + r['dev'] if r['present'] else 'off'}" for r in d["roles"])
           + f" serial={len(d['serial'])} usb={len(d['usb'])}", flush=True)
+    nl = sb.numlock_status()
+    print(f"FUSION-SETTINGS: NUMLOCK startup={'on' if nl['startup'] else 'off'} now={nl['now'] or '-'}", flush=True)
     p = sb.printer()
     print(f"FUSION-SETTINGS: PRINTER " + " ".join(f"{k}={v}" for k, v in p["services"].items())
           + f" klipper={p['klipper']['state'] or '-'} serial={p['serial'] or '-'}", flush=True)

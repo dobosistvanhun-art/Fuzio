@@ -2,6 +2,8 @@
 # Fúzió Desktop — munkamenet: JWM (ablakok) + Fúzió Shell (panel, Start menü, értesítések)
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/fusion"
 setxkbmap hu 2>/dev/null
+# NumLock (0.0.86): alapból bekapcsolva; a Beállítások → Eszközök → Billentyűzet „off”-ot írhat ide
+[ "$(cat "$CONF/numlock" 2>/dev/null)" = off ] || numlockx on 2>/dev/null
 # háttérszín (Beállítások → Asztal) — csak #rrggbb fogadható el
 bg=$(cat "$CONF/background" 2>/dev/null); case "$bg" in \#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]) ;; *) bg='#16202b' ;; esac
 xsetroot -solid "$bg" -cursor_name left_ptr 2>/dev/null

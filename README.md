@@ -46,6 +46,7 @@ Ellenőrzés a ZBookon: `docs/M6-ellenorzes.md`.
 - **0.0.40 (j8)**: beépített kamera (Kamera program, Eszközök és kamera), Bluetooth (Beállítások → Bluetooth: párosítás, fejhallgató, egér, billentyűzet), papírnyomtatók (Beállítások → Nyomtatók: CUPS, driverless, PDF-nyomtató); `fusion cameras | bluetooth | printers` — `docs/J8-kamera-bluetooth-nyomtato.md`
 - **0.0.41 (m9a)**: jogosultságok első lépése — `input` csoport ki, hibajelentés: JOGOSULTSÁGOK, Programkezelő: Védelem, leíró: `allow.files` / `allow.net` / `sandbox`, `fusion permissions` (Klipper és LightBurn változatlan) — `docs/M9a-jogosultsagok.md`
 - **0.0.42 (j9)**: Kamera: élőkép szoftveres felületnél is (a Kamera mindig OpenGL-lel rajzol), jobb képminőség (a legjobb formátum 1280×720-ig) — `docs/J8-kamera-bluetooth-nyomtato.md`
+- **0.0.86 (w2)**: **a Nouveau az alapértelmezett NVIDIA-driver, a 470 tartalék** (István döntése a 0.0.84–85 mérése alapján, `docs/W6-gpu-meres.md`): a Nouveau-profil priority 9 (a 470 elé), csak az NVK Vulkan-eszköz látszik (`session.vk_icd = nouveau_icd.json`), a GPU-órajel a bootkor és ébredés után a legfelső alatti szint (`gpu.pstate = below-top` → `fusion-gpu-clock.service`, `fusion-admin gpu pstate set below-top`; egy indításra: `fusion.gpu.pstate=off|<szint>`). Indítómenü: „Fúzió — tartalék: NVIDIA 470 (zárt driver)”. **NumLock** bekapcsolva indul (`numlockx`; Beállítások → Eszközök → Billentyűzet). Önteszt: `FUSION-M2: NUMLOCK on`, `FUSION-SETTINGS: NUMLOCK`.
 - **0.0.85 (w2)**: **GPU-mérés: a legfelső Nouveau-órajel kipróbálható** — `fusion-admin gpu pstate set <legfelső> lefagyhat` (előtte `sync`), `fusion-gpumeasure --pstate 0f --risky` (10 mp figyelmeztetés). A 0.0.84 ZBookos eredményei (470: 1727/1718; Nouveau `0a`: 1037/442; a SolidCraft hengere csak a 470-nel esik szét): `docs/W6-gpu-meres.md`. A mérő „Ablakok” kérdése egyértelmű lett; a jelentés a saját mappába kerül.
 - **0.0.84 (w2)**: **GPU-mérés: 470 vagy Nouveau + NVK** — a képben a Mesa Vulkan-meghajtói (`mesa-vulkan-drivers`: NVK, Intel, RADV, lavapipe; az Apple- és gfxstream-rész nélkül), a „mérés: Nouveau” profil Vulkanja a Mesa; a 470-es profil munkamenete csak az NVIDIA ICD-t látja (`session.vk_icd`, xinitrc: `VK_DRIVER_FILES`), ott nem változik semmi. Nouveau órajel-szint: `fusion-admin gpu pstate list|set <szint>|auto` (a legfelső szint tiltva). Mérőprogram: `fusion-gpumeasure` (glmark2, vkmark, hőfok, akku, kézi kérdések; `docs/W6-gpu-meres.md`). Önteszt: `FUSION-GPU: CHECK`.
 - **0.0.83 (w2)**: **mentés törlése** — Beállítások → Mentés → Meglévő mentések: „Törlés…”, majd „Biztosan törlöd?” (`fusion-backup delete`, `fusion-admin backup delete`: csak a `<kötet>/FusionOS-mentes/fusion-data-…`, az egyetlen mentés nem törölhető). Önteszt: `FUSION-T3: DELETE-GUARD`.
@@ -289,14 +290,15 @@ a kódban nincs gép- vagy hipervizor-specifikus ág. Új hardver = új profilf�
 
 | Profil | Illeszkedik | Driver |
 | --- | --- | --- |
-| `nvidia-kepler-470` | 10de:0ff6 (Quadro K1100M) | nvidia 470 (+ nvidia-drm modeset=1), Xorg: nvidia, root nélkül |
+| `nvidia-nouveau` | 10de:* (minden NVIDIA; 0.0.86 óta az alap) | nouveau, Xorg: modesetting, Vulkan: NVK, órajel: a legfelső alatti szint |
+| `nvidia-kepler-470` | 10de:0ff6 (Quadro K1100M) | nvidia 470 — tartalék, csak az indítómenü „tartalék: NVIDIA 470” bejegyzésével; (+ nvidia-drm modeset=1), Xorg: nvidia, root nélkül |
 | `vmware-svga` | 15ad:0405 (VirtualBox VMSVGA) | vmwgfx, Xorg: modesetting |
 | `virtualbox-vga` | 80ee:beef | vboxvideo |
 | `intel-kms` | 8086:* | i915 |
 | `generic-kms` | bármely PCI grafika | — (firmware framebuffer) |
 | `firmware-fb` | nincs PCI grafika | — |
 
-Tesztek: `sh tests/hwprobe-test.sh` (32 eset, hamis sysfs-sel, modulkezelővel és kernel parancssorral),
+Tesztek: `sh tests/hwprobe-test.sh` (43 eset, hamis sysfs-sel, modulkezelővel és kernel parancssorral),
 `sh tests/devices-test.sh` (21 eset: automatikus hozzárendelés, port / sorozatszám, jelölt,
 egyszerre bedugott eszközök, assign, forget).
 

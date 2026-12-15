@@ -371,6 +371,9 @@ rm -f "$R/usr/lib/systemd/system-sleep/nvidia" "$R/lib/systemd/system-sleep/nvid
 chmod 0755 "$R/usr/lib/systemd/system-sleep/fusion"
 in_root systemctl enable fusion-lid.service >/dev/null 2>&1 \
     || echo "  [customize] FIGYELEM: a fusion-lid szolgáltatás nem engedélyezhető"
+# GPU-órajel a kijelzőprofil szerint (0.0.86; a Nouveau-profil: a legfelső alatti szint)
+in_root systemctl enable fusion-gpu-clock.service >/dev/null 2>&1 \
+    || { echo "  [customize] HIBA: a fusion-gpu-clock szolgáltatás nem engedélyezhető"; exit 1; }
 # automatikus heti mentés a Tárhelyre (0.0.70): a napi időzítő csak akkor ment, ha a Beállításokban be van kapcsolva
 in_root systemctl enable fusion-backup-auto.timer >/dev/null 2>&1 \
     || { echo "  [customize] HIBA: a fusion-backup-auto.timer nem engedélyezhető"; exit 1; }

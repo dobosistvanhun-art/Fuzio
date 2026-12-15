@@ -1,4 +1,4 @@
-// Eszközök: touchpad (koppintás, görgetés, sebesség), a Fúzió eszközréteg szerepei (lézer, 3D nyomtató), soros eszközök, kamerák, USB-eszközök
+// Eszközök: billentyűzet (NumLock), touchpad (koppintás, görgetés, sebesség), a Fúzió eszközréteg szerepei (lézer, 3D nyomtató), soros eszközök, kamerák, USB-eszközök
 import QtQuick
 import QtQuick.Controls
 import FusionUI
@@ -11,15 +11,28 @@ SettingsPage {
     property string msg: ""
     property var tp: ({ ok: false, error: "", devices: [], settings: {}, available: {} })
     readonly property var ts: p.tp.settings || {}
-    onRefresh: { settings.devicesRefresh(); settings.touchpadRefresh() }
-    Component.onCompleted: { settings.devicesRefresh(); settings.touchpadRefresh() }
+    property var nl: ({ startup: true, now: "", error: "" })
+    onRefresh: { settings.devicesRefresh(); settings.touchpadRefresh(); settings.numlockRefresh() }
+    Component.onCompleted: { settings.devicesRefresh(); settings.touchpadRefresh(); settings.numlockRefresh() }
     Timer { interval: 3000; running: true; repeat: true; onTriggered: settings.devicesRefresh() }
     Connections {
         target: settings
         function onResult(tag, r) {
             if (tag === "devices" && r.roles) p.d = r
             else if (tag === "touchpad") p.tp = r
+            else if (tag === "numlock") p.nl = r
             else if (tag === "devices-action") { p.msg = (r.msg || "").trim(); settings.devicesRefresh() }
+        }
+    }
+    Section {
+        title: "BILLENTYŰZET"
+        InfoRow {
+            icon: "keyboard"; label: "NumLock"
+            value: (p.nl.startup ? "Belépéskor bekapcsol (a számbillentyűzet számokat ír)" : "Belépéskor nem kapcsol be")
+                   + (p.nl.now ? "\nMost: " + (p.nl.now === "on" ? "bekapcsolva" : "kikapcsolva") : "")
+                   + (p.nl.error ? "\n" + p.nl.error : "")
+            valueColor: p.nl.error ? Theme.warn : Theme.text
+            FCheck { text: "bekapcsolva indul"; checked: p.nl.startup !== false; onToggled: settings.numlockSet(checked) }
         }
     }
     Section {

@@ -6,5 +6,8 @@ fusion-meres-kms-ki|Fúzió — mérés: KMS nélkül (nvidia-drm.modeset=0)|nvi
 fusion-meres-xorg-root|Fúzió — tartalék: Xorg root-joggal|fusion.xorg.root=yes|
 fusion-konzol|Fúzió — szöveges konzol (Desktop nélkül)|fusion.desktop=0|
 fusion-meres-intel|Fúzió — mérés: Intel grafika (BIOS: Hybrid Graphics = Enable)|fusion.display.profile=intel-kms|Fuzio meres - Intel grafika
+# 0.0.86: a Nouveau az alapértelmezett NVIDIA-driver; a 470 tartalék (a „mérés: Nouveau” bejegyzés így az
+# alappal egyezik — a meglévő lemezeken marad, nem árt)
+fusion-nvidia-470|Fúzió — tartalék: NVIDIA 470 (zárt driver)|fusion.display.profile=nvidia-kepler-470|Fuzio - NVIDIA 470 tartalek
 fusion-meres-nouveau|Fúzió — mérés: Nouveau (nyílt NVIDIA-driver)|fusion.display.profile=nvidia-nouveau|Fuzio meres - Nouveau
 fusion-meres-szoftveres|Fúzió — mérés: Fúzió-felület szoftveres rajzolással (memória)|fusion.ui.render=software|Fuzio meres - szoftveres felulet

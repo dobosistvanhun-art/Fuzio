@@ -39,7 +39,7 @@
 #                                     Fejlesztődoboz (fusion-devbox): Ubuntu 24.04 a DATA-n, systemd-nspawn
 #    boot list | first <szám> | next <szám> | delete <szám> <megerősítés>
 #                                     UEFI indítási bejegyzések (fusion-bootentries)
-#    gpu pstate list | set <szint>|auto | set <legfelső szint> lefagyhat
+#    gpu pstate list | set <szint>|auto|below-top | set <legfelső szint> lefagyhat
 #                                     a Nouveau GPU órajel-szintje (debugfs pstate; mérés, 0.0.84) — csak a Nouveau
 #                                     driverrel; a legfelső szint (Keplernél a 0f: a GDDR5 memória átállítása a
 #                                     képet megfagyaszthatja) csak a „lefagyhat” megerősítő szóval (0.0.85)
@@ -356,7 +356,7 @@ case "$cmd" in
         # Nouveau órajel-szint (reclocking) — a mérési indítási bejegyzéshez; a 470-es driverrel nincs mit állítani.
         # A pstate fájl sorai: „07: core 405 MHz memory 810 MHz”, „0f: core … AC DC *” (a * a mostani szint),
         # „AC: core … MHz memory … MHz” (a mért órajel). Az állítás a következő újraindításig él.
-        [ "${1:-}" = pstate ] || fail "használat: gpu pstate list | set <szint>|auto | set <legfelső szint> lefagyhat"
+        [ "${1:-}" = pstate ] || fail "használat: gpu pstate list | set <szint>|auto|below-top | set <legfelső szint> lefagyhat"
         shift
         grep -qs '^nouveau ' /proc/modules || fail "a Nouveau driver nincs betöltve (indítás: „mérés: Nouveau” bejegyzés)"
         mountpoint -q /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug 2>"$ERR" \
@@ -376,9 +376,13 @@ case "$cmd" in
                 say "legfelső szint: $top (csak megerősítéssel: gpu pstate set $top lefagyhat)" ;;
             set)
                 { [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = lefagyhat ]; }; } \
-                    || fail "használat: gpu pstate set <szint>|auto | set <legfelső szint> lefagyhat"
+                    || fail "használat: gpu pstate set <szint>|auto|below-top | set <legfelső szint> lefagyhat"
                 case "$2" in
                     auto) v=auto ;;
+                    below-top)
+                        # a legfelső alatti legmagasabb szint (a bootkori alapérték, gpu.pstate = below-top)
+                        v=$(printf '%s\n' "$levels" | sort | grep -vx "$top" | tail -n 1)
+                        [ -n "$v" ] || fail "csak egy órajel-szint van ($top) — nincs mit állítani" ;;
                     [0-9a-f][0-9a-f])
                         printf '%s\n' "$levels" | grep -qx "$2" || fail "nincs ilyen szint: $2 (van: $(echo $levels))"
                         # a legfelső szinten a Nouveau a GDDR5 memória órajelét is átállítja — Keplernél ez nem mindig
@@ -388,11 +392,11 @@ case "$cmd" in
                             sync
                         fi
                         v=$2 ;;
-                    *) fail "érvénytelen szint: $2 (két hexa jegy, pl. 0a, vagy auto)" ;;
+                    *) fail "érvénytelen szint: $2 (két hexa jegy, pl. 0a, auto vagy below-top)" ;;
                 esac
                 printf '%s\n' "$v" > "$ps" 2>"$ERR" || fail "az órajel nem állítható: $(cat "$ERR")"
                 cat "$ps" ;;
-            *) fail "használat: gpu pstate list | set <szint>|auto | set <legfelső szint> lefagyhat" ;;
+            *) fail "használat: gpu pstate list | set <szint>|auto|below-top | set <legfelső szint> lefagyhat" ;;
         esac ;;
     *) fail "ismeretlen parancs: ${cmd:-(üres)} — power, mount, unmount, eject, service-restart, devices-assign, devices-forget, update-status, update-apply, update-reboot, disk, report, install, installer-media, backup, devbox, boot, gpu" ;;
 esac

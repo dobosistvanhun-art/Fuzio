@@ -1,4 +1,5 @@
-# NVIDIA Kepler GPU-k a 470-es legacy driverrel.
+# NVIDIA Kepler GPU-k a 470-es legacy driverrel — 0.0.86 óta TARTALÉK: a Nouveau-profil (priority 9) nyer;
+# ez az indítómenü „tartalék: NVIDIA 470” bejegyzésével (fusion.display.profile=nvidia-kepler-470) választható.
 # Új Kepler kártya támogatása: az eszközazonosítót a match.device listához kell adni.
 #   0x0ff6  Quadro K1100M (GK107GLM) — HP ZBook 15 G2
 id = nvidia-kepler-470

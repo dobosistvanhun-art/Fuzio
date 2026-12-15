@@ -54,6 +54,17 @@ def devices():
 PRINTER_OFF = "/data/printer/disabled"
 
 
+NUMLOCK_CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "fusion", "numlock")
+
+
+def numlock_status():
+    """{startup: a belépéskor bekapcsolja-e (alapból igen), now: most be van-e kapcsolva (xset q)}"""
+    startup = _read(NUMLOCK_CONF).strip() != "off"
+    rc, out = ui.run(["xset", "q"], timeout=5)
+    m = re.search(r"Num Lock:\s*(on|off)", out or "")
+    return {"startup": startup, "now": m.group(1) if m else "", "error": ""}
+
+
 def printer():
     if os.path.exists(PRINTER_OFF):
         return {"enabled": False, "services": {}, "klipper": {}, "config": "", "serial": "",
@@ -120,6 +131,25 @@ class DevicesMixin:
                 st["error"] = "; ".join(errs)
             return st
         self._async("touchpad", f)
+
+    # --- Billentyűzet: NumLock a munkamenet indulásakor (0.0.86; az xinitrc olvassa: ~/.config/fusion/numlock) ---
+    @pyqtSlot()
+    def numlockRefresh(self):
+        self._async("numlock", numlock_status)
+
+    @pyqtSlot(bool)
+    def numlockSet(self, on):
+        def f():
+            try:
+                os.makedirs(os.path.dirname(NUMLOCK_CONF), exist_ok=True)
+                with open(NUMLOCK_CONF + ".tmp", "w") as fh:
+                    fh.write("on\n" if on else "off\n")
+                os.replace(NUMLOCK_CONF + ".tmp", NUMLOCK_CONF)
+            except OSError as e:
+                return dict(numlock_status(), error=str(e))
+            ui.run(["numlockx", "on" if on else "off"], timeout=5)      # azonnal is, nem csak a következő belépéskor
+            return numlock_status()
+        self._async("numlock", f)
 
     # --- Nyomtatók (CUPS) ---
     @pyqtSlot()

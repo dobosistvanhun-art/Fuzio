@@ -1,4 +1,4 @@
-# W6 — GPU-mérés: 470-es NVIDIA vagy Nouveau + NVK (0.0.84)
+# W6 — GPU-mérés: 470-es NVIDIA vagy Nouveau + NVK (0.0.84–0.0.86)
 
 **Cél:** adatot gyűjteni a döntéshez, mielőtt a 470-es zárt driver lecserélődne. A 0.0.84 **nem cserél drivert**:
 alapból továbbra is a 470 indul, a Nouveau csak az indítómenü „mérés: Nouveau” bejegyzésével.
@@ -95,3 +95,31 @@ A mérőprogram a felhőben Xvfb-n, szoftveres grafikán (llvmpipe, lavapipe) v�
 
 A 0.0.83-as `.fupd` visszatelepítése, vagy az indítómenüben az előző slot (A/B). Kódban: a fenti fájlok változása
 egy commitban van.
+
+## Döntés és 0.0.86 (2026-12-15)
+
+A `0f` mérés (0.0.85): az órajel beállt (705 MHz / 2800 MHz), a glmark2 a vége felé járt, amikor az X leállt (a
+kernel nem jelzett GPU-hibát; a részeredmény elveszett). A `0f` tehát nem stabil, a `0a` két teljes futásban az volt.
+
+**István döntése:** a Nouveau `0a`-val legyen az alap, próbaüzemben; a 470 tartalék.
+
+| Hol | Mi |
+|---|---|
+| `85-nvidia-nouveau.profile` | `priority = 9` (a 470-es 10 elé — minden NVIDIA kártyára), `session.vk_icd = nouveau_icd.json`, `gpu.pstate = below-top`, `requires_sole_adapter` mint a 470-nél |
+| `fusion-gpu-clock` + `fusion-gpu-clock.service` | a bootkor (a hardverréteg után, a belépés előtt) a profil `gpu.pstate` szintje; ébredés után a `system-sleep/fusion` hívja újra; parancssor: `fusion.gpu.pstate=off\|<szint>` |
+| `fusion-admin gpu pstate set below-top` | a legfelső alatti legmagasabb szint (a K1100M-en `0a`) |
+| `boot/measure-entries` | „Fúzió — tartalék: NVIDIA 470 (zárt driver)” (`fusion.display.profile=nvidia-kepler-470`; F9: „Fuzio - NVIDIA 470 tartalek”) |
+| `tests/hwprobe-test.sh` | 43 eset: az alap a Nouveau, a 470 a parancssorral; a 470-es modul- és Xorg-tesztek a felülírással |
+
+Ha a Nouveau-val gond van: indítómenü → „tartalék: NVIDIA 470”. Visszavonás véglegesen: a profil `priority` értéke
+vissza 85-re (vagy a 0.0.85-ös `.fupd`).
+
+**Ellenőrzés a ZBookon (0.0.86):**
+```sh
+fusion-hwinfo                               # profil: nvidia-nouveau
+sudo -n /usr/lib/fusion/bin/fusion-admin gpu pstate list     # a 0a mellett: AC DC *
+journalctl -b -t fusion-gpu-clock           # „GPU-órajel: below-top → core 705 MHz memory 1600 MHz”
+fusion-gpumeasure --check                   # Vulkan: csak az NVK
+```
+Altatás → ébresztés után a `pstate list` megint a `0a`-t mutatja. Utána egy hét mindennapi munka (LightBurn, lézer,
+SolidCraft, Firefox, altatás), majd végleges döntés.

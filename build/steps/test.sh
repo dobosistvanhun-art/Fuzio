@@ -299,6 +299,7 @@ step_test() {
             _check "$log" "FUSION-GPU: PSTATE-GUARD 1" "órajel-parancs Nouveau nélkül elutasítva" || ok_run=0
             _check "$log" "FUSION-M2: WM jwm" "ablakkezelő" || ok_run=0
             _check "$log" "FUSION-M2: XKB hu" "magyar billentyűzet az X-ben" || ok_run=0
+            _check "$log" "FUSION-M2: NUMLOCK on" "NumLock bekapcsolva a belépéskor" || ok_run=0
             # M6: Fúzió Shell — mindkét mérőváltozat: panel (dock, 40 px foglalás), Start menü
             # M6: Fúzió Desktop — Shell (panel, Start menü, értesítés), Fájlkezelő, Beállítások
             _check "$log" "FUSION-M6: SHELL ready=yes .*panel=1 .*menu=1" "Fúzió Shell: panel és Start menü" || ok_run=0

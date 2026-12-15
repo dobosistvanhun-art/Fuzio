@@ -20,6 +20,8 @@ case "$1" in
         log "altatás indul: $2 / $(cat /sys/power/mem_sleep 2>/dev/null) — töltő: ${ac:-?}, fedél: ${lid:-?}, konzol: ${vt:-?}" ;;
     post)
         log "ébredés: $2 — töltő: ${ac:-?}, fedél: ${lid:-?}"
+        # a GPU-órajel (Nouveau: a profil gpu.pstate szintje) ébredés után újra (0.0.86)
+        /usr/lib/fusion/bin/fusion-gpu-clock >/dev/null 2>&1
         vt=$(cat "$VTF" 2>/dev/null); rm -f "$VTF"
         if [ -n "$vt" ] && [ "$(fgconsole 2>/dev/null)" != "$vt" ]; then
             chvt "$vt" 2>/dev/null && log "vissza a grafikus konzolra: $vt"

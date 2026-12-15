@@ -47,18 +47,19 @@ S="$TMP/zbook-discrete"
 mkpci "$S" 0000:00:1f.2 0x010601 0x8086 0x8c03 - ahci
 mkpci "$S" 0000:01:00.0 0x030000 0x10de 0x0ff6 1 nvidia
 mkpci "$S" 0000:01:00.1 0x040300 0x10de 0x0e1b - snd_hda_intel
-check zbook-discrete "$S" nvidia-kepler-470 ok
+# 0.0.86: a Nouveau az alapértelmezett NVIDIA-profil (priority 9); a 470 csak kézzel (tartalék bejegyzés)
+check zbook-discrete "$S" nvidia-nouveau ok
 
 # 2. ZBook hibrid mód (Phase 0): Intel a boot VGA, NVIDIA mellette
 S="$TMP/zbook-hybrid"
 mkpci "$S" 0000:00:02.0 0x030000 0x8086 0x0416 1 i915
 mkpci "$S" 0000:01:00.0 0x030000 0x10de 0x0ff6 0 nvidia
-check zbook-hybrid "$S" nvidia-kepler-470 warning
+check zbook-hybrid "$S" nvidia-nouveau warning
 
 # 3. ZBook diszkrét mód, még driver nélkül (initramfs, modulok előtt)
 S="$TMP/zbook-nodriver"
 mkpci "$S" 0000:01:00.0 0x030000 0x10de 0x0ff6 1 -
-check zbook-nodriver "$S" nvidia-kepler-470 ok
+check zbook-nodriver "$S" nvidia-nouveau ok
 
 # 4. VirtualBox VMSVGA
 S="$TMP/vbox-vmsvga"
@@ -83,7 +84,7 @@ check no-pci-display "$S" firmware-fb fallback
 # 8. Nagybetűs azonosítók a sysfs-ben (robosztusság)
 S="$TMP/uppercase"
 mkpci "$S" 0000:01:00.0 0x030000 0x10DE 0x0FF6 1 nvidia
-check uppercase "$S" nvidia-kepler-470 ok
+check uppercase "$S" nvidia-nouveau ok
 
 # 9. Két azonos prioritású adapter: a boot_vga=1 nyer
 S="$TMP/tie-bootvga"
@@ -97,7 +98,7 @@ else FAIL=$((FAIL + 1)); echo "  HIBA  tie-bootvga: várt 0000:00:03.0, kapott $
 # 10. A display.env shell-lel betölthető, és a profilkulcsok átjönnek
 # shellcheck disable=SC1091
 . "$TMP/run-zbook-hybrid/hardware/display.env"
-if [ "${FUSION_PROFILE_DISPLAY_DRIVER:-}" = "nvidia-470" ] && [ "${FUSION_PROFILE_VULKAN_MAX:-}" = "1.2" ] && [ -n "${FUSION_DISPLAY_MESSAGE:-}" ]; then
+if [ "${FUSION_PROFILE_DISPLAY_DRIVER:-}" = "nouveau" ] && [ "${FUSION_PROFILE_VULKAN_MAX:-}" = "mesa" ] && [ "${FUSION_PROFILE_GPU_PSTATE:-}" = "below-top" ] && [ -n "${FUSION_DISPLAY_MESSAGE:-}" ]; then
     PASS=$((PASS + 1)); echo "  OK    display.env betölthető, profilkulcsok és üzenet megvan"
 else
     FAIL=$((FAIL + 1)); echo "  HIBA  display.env tartalma hiányos"
@@ -110,17 +111,18 @@ check override-intel-hybrid "$TMP/zbook-hybrid" intel-kms manual
 slot=$(sed -n "s/^FUSION_DISPLAY_ADAPTER='\(.*\)'$/\1/p" "$TMP/run-override-intel-hybrid/hardware/display.env")
 if [ "$slot" = "0000:00:02.0" ]; then PASS=$((PASS + 1)); echo "  OK    override-intel-hybrid: az Intel adapter ($slot)"
 else FAIL=$((FAIL + 1)); echo "  HIBA  override-intel-hybrid: várt 0000:00:02.0, kapott $slot"; fi
-check override-intel-discrete "$TMP/zbook-discrete" nvidia-kepler-470 warning
-echo "quiet fusion.display.profile=nvidia-nouveau" > "$CMDLINE_FILE"
-check override-nouveau "$TMP/zbook-discrete" nvidia-nouveau manual
-# 0.0.84: a Nouveau-profil Vulkanja a Mesa (NVK), és nem ír elő ICD-t; a 470-es csak az NVIDIA ICD-t engedi
-nv=$(sed -n "s/^FUSION_PROFILE_VULKAN_MAX='\(.*\)'$/\1/p; s/^FUSION_PROFILE_SESSION_VK_ICD='\(.*\)'$/icd=\1/p" "$TMP/run-override-nouveau/hardware/display.env" | tr '\n' ' ')
-k4=$(sed -n "s/^FUSION_PROFILE_SESSION_VK_ICD='\(.*\)'$/\1/p" "$TMP/run-zbook-discrete/hardware/display.env")
-if [ "$nv" = "mesa " ] && [ "$k4" = "nvidia_icd.json" ]; then PASS=$((PASS + 1)); echo "  OK    Vulkan: Nouveau → mesa, 470 → csak nvidia_icd.json"
+check override-intel-discrete "$TMP/zbook-discrete" nvidia-nouveau warning
+# a 470 tartalék bejegyzése (0.0.86)
+echo "quiet fusion.display.profile=nvidia-kepler-470" > "$CMDLINE_FILE"
+check override-470 "$TMP/zbook-discrete" nvidia-kepler-470 manual
+# Vulkan: a Nouveau-profil csak az NVK-t (nouveau_icd.json), a 470-es csak az NVIDIA ICD-t engedi
+nv=$(sed -n "s/^FUSION_PROFILE_VULKAN_MAX='\(.*\)'$/\1/p; s/^FUSION_PROFILE_SESSION_VK_ICD='\(.*\)'$/icd=\1/p" "$TMP/run-zbook-discrete/hardware/display.env" | tr '\n' ' ')
+k4=$(sed -n "s/^FUSION_PROFILE_SESSION_VK_ICD='\(.*\)'$/\1/p" "$TMP/run-override-470/hardware/display.env")
+if [ "$nv" = "mesa icd=nouveau_icd.json " ] && [ "$k4" = "nvidia_icd.json" ]; then PASS=$((PASS + 1)); echo "  OK    Vulkan: Nouveau → csak nouveau_icd.json, 470 → csak nvidia_icd.json"
 else FAIL=$((FAIL + 1)); echo "  HIBA  Vulkan-kulcsok: Nouveau '$nv', 470 '$k4'"; fi
 CMDLINE_FILE=""
-# Nouveau-profil automatikusan nem nyer a 470 ellen
-check auto-nem-nouveau "$TMP/zbook-nodriver" nvidia-kepler-470 ok
+# 0.0.86: automatikusan a Nouveau nyer a 470 ellen is (a 470 csak a parancssorral)
+check auto-nouveau "$TMP/zbook-nodriver" nvidia-nouveau ok
 
 # 11-13. --apply: ál-modinfo/modprobe. FAKE_MODS = létező modulok, FAKE_BROKEN = betölthetetlenek
 FAKEBIN="$TMP/fakebin"; mkdir -p "$FAKEBIN"
@@ -167,8 +169,12 @@ apply_check() {
 }
 # ZBook M1-ben: az NVIDIA driver még nincs telepítve -> missing, semmi nem töltődik be
 apply_check zbook-m1 "$TMP/zbook-discrete" "i915 vmwgfx" "" missing ""
-# ZBook M2-től: minden NVIDIA modul megvan -> loaded, sorrendben
+# 0.0.86: alapból a Nouveau töltődik be (a 470-es modulok is megvannak, de nem kellenek)
+apply_check zbook-nouveau "$TMP/zbook-discrete" "nouveau nvidia nvidia-modeset nvidia-drm" "" loaded "nouveau"
+# ZBook M2-től (a 470 tartalék bejegyzésével): minden NVIDIA modul megvan -> loaded, sorrendben
+CMDLINE_FILE="$TMP/cmdline-470"; echo "quiet fusion.display.profile=nvidia-kepler-470" > "$CMDLINE_FILE"
 apply_check zbook-m2 "$TMP/zbook-discrete" "nvidia nvidia-modeset nvidia-drm" "" loaded "nvidia nvidia-modeset nvidia-drm modeset=1"
+CMDLINE_FILE=""
 # VirtualBox VMSVGA -> vmwgfx betöltve, az eszközt átvette
 S="$TMP/vbox-bound"
 mkpci "$S" 0000:00:02.0 0x030000 0x15ad 0x0405 1 vmwgfx
@@ -204,8 +210,10 @@ conf_check "xorg: át nem vett eszköznél nincs Device szakasz" "$TMP/apply-vbo
 X="$TMP/apply-vbox/hardware"
 conf_check "xorg: VMSVGA -> modesetting" "$X/xorg-display.conf" 'Driver "modesetting"'
 conf_check "xorg: VMSVGA root=auto"      "$X/Xwrapper.config"   'needs_root_rights=auto'
+conf_check "xorg: Nouveau -> modesetting" "$TMP/apply-zbook-nouveau/hardware/xorg-display.conf" 'Driver "modesetting"'
+conf_check "modprobe.d: Nouveau mellett nincs nvidia_drm-beállítás" "$TMP/apply-zbook-nouveau/modprobe.d/fusion-hardware-options.conf" 'nvidia_drm' nincs
 # kernel parancssori felülírás: nvidia-drm.modeset=0 és fusion.xorg.root=auto
-CMDLINE_FILE="$TMP/cmdline"; echo "quiet nvidia_drm.modeset=0 fusion.xorg.root=yes fusion.slot=A" > "$CMDLINE_FILE"
+CMDLINE_FILE="$TMP/cmdline"; echo "quiet nvidia_drm.modeset=0 fusion.xorg.root=yes fusion.slot=A fusion.display.profile=nvidia-kepler-470" > "$CMDLINE_FILE"
 apply_check zbook-cmdline "$TMP/zbook-discrete" "nvidia nvidia-modeset nvidia-drm" "" loaded "nvidia nvidia-modeset nvidia-drm"
 conf_check "parancssor: modprobe.d-ben nincs modeset" "$TMP/apply-zbook-cmdline/modprobe.d/fusion-hardware-options.conf" 'modeset' nincs
 conf_check "parancssor: fusion.xorg.root=yes" "$TMP/apply-zbook-cmdline/hardware/Xwrapper.config" 'needs_root_rights=yes'
@@ -215,9 +223,11 @@ CMDLINE_FILE=""
 # a Hardware Layer észreveszi (modeset=N), újratölti modeset=1-gyel, és jelenti
 S="$TMP/zbook-discrete"
 rm -rf "$S/module"; mkdir -p "$S/module/nvidia_drm/parameters"; echo N > "$S/module/nvidia_drm/parameters/modeset"
+CMDLINE_FILE="$TMP/cmdline-470"
 KEEP_MODULES=1 apply_check zbook-udev-elobb "$S" "nvidia nvidia-modeset nvidia-drm" "" loaded "nvidia nvidia-modeset nvidia-drm modeset=1 -r nvidia-drm nvidia-drm modeset=1"
 conf_check "újratöltés után modeset=Y" "$S/module/nvidia_drm/parameters/modeset" '^Y$'
 conf_check "a jelentésben a tényleges érték" "$TMP/apply-zbook-udev-elobb/hardware/display.env" "FUSION_DISPLAY_MODULE_PARAMS='nvidia_drm.modeset=Y'"
+CMDLINE_FILE=""
 
 echo "Eredmény: $PASS sikeres, $FAIL hibás"
 [ "$FAIL" -eq 0 ]

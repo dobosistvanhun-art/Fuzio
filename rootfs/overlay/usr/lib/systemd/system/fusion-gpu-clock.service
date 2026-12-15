@@ -1,0 +1,14 @@
+# Fúzió — a kijelzőprofil GPU-órajele a bootkor (gpu.pstate; a Nouveau-profilnál a legfelső alatti szint), 0.0.86
+[Unit]
+Description=Fúzió — GPU-órajel a kijelzőprofil szerint
+After=fusion-hardware.service
+Requires=fusion-hardware.service
+Before=display-manager.service getty@tty1.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/fusion/bin/fusion-gpu-clock
+
+[Install]
+WantedBy=multi-user.target

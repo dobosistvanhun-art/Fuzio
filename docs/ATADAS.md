@@ -9,6 +9,20 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-15 — 0.0.86: a Nouveau az alap NVIDIA-driver, a 470 tartalék; NumLock
+- `0f` mérés (0.0.85): az órajel beállt, a glmark2 vége felé az X leállt (kernel GPU-hibát nem jelzett) → a `0f`
+  nem stabil. **István döntése:** Nouveau `0a` az alap (próbaüzem, ~1 hét), a 470 tartalék.
+- Nouveau-profil: `priority = 9` (a 470 elé, minden NVIDIA kártyára), `session.vk_icd = nouveau_icd.json`,
+  `gpu.pstate = below-top`; `fusion-gpu-clock` + `fusion-gpu-clock.service` (boot) és a `system-sleep/fusion`
+  (ébredés) állítja; `fusion-admin gpu pstate set below-top`; parancssor: `fusion.gpu.pstate=off|<szint>`.
+  Indítómenü: „Fúzió — tartalék: NVIDIA 470 (zárt driver)” (`fusion-nvidia-470`).
+- NumLock (István kérése): `numlockx` a képben, az xinitrc bekapcsolja; Beállítások → Eszközök → Billentyűzet
+  (`numlockRefresh`/`numlockSet`, `~/.config/fusion/numlock`), ikon: `desktop/icons/keyboard.svg`.
+- Próba (felhőben): `hwprobe-test.sh` 43/43 (a 470-es tesztek a parancssori felülírással), `fusion-api-test.py`
+  79/79, a `fusion-gpu-clock` 5 esetre hamis fán, a Beállítások öntesztje (QML ok, SLOTS ok, NumLock mentés).
+  **Nem próbált:** a NumLock tényleges bekapcsolása (Xvfb nem kezeli), QEMU (`FUSION-M2: NUMLOCK on`), ZBook.
+- Nyitott: egyhetes próbaüzem, utána végleges döntés; a SolidCraft-henger hibája a 470-en (Nouveau alatt nincs).
+
 ## 2026-12-15 — 0.0.85: a 0.0.84 mérései; a legfelső Nouveau-órajel megerősítéssel
 - ZBookos mérés (0.0.84): 470 → glmark2 1727, vkmark 1718, 62 °C; Nouveau `07` → 492 / 245; Nouveau `0a` → 1037 / 442,
   63 °C. LightBurn, Firefox (4K is), ablakok, altatás mindhárom úton rendben. **A SolidCraft hengerpalástja csak a
