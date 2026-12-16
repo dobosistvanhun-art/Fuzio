@@ -67,6 +67,16 @@
     <property name="Online" type="b" access="read"/>
   </interface>
 
+  <!-- /org/fusionos/Core/Devices — eszközszerepek és csatolt meghajtók (0.0.96; csak a C++-megvalósításban). Forrás:
+       inotify (a /dev/fusion, amit a udev-szabályok töltenek; a szerepek mappája) és a csatolások változása
+       (/proc/self/mounts) — lekérdezés nélkül -->
+  <interface name="org.fusionos.Core.Devices">
+    <!-- a szerepek (a .role fájlok sorrendjében): (szerep, név, csatlakoztatva-e, eszköz pl. "ttyUSB0" vagy "") -->
+    <property name="Roles" type="a(ssbs)" access="read"/>
+    <!-- a csatolt cserélhető meghajtók (/run/media/<felhasználó>/ alatt): (név, csatolási pont) -->
+    <property name="Media" type="a(ss)" access="read"/>
+  </interface>
+
   <!-- /org/fusionos/Core/Hardware — a gép hardvere és hőmérői -->
   <interface name="org.fusionos.Core.Hardware">
     <!-- a processzor legmagasabb hőmérséklete, °C; -1: nincs mérő -->

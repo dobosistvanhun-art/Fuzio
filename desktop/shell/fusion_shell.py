@@ -178,6 +178,7 @@ class Shell(QObject):
         self._clock = {"time": "", "date": "", "year": 0, "month": 0, "day": 0}
         self._wifi = {"state": "?", "ssid": "", "ok": False}
         self._core_net = False          # 0.0.95: a Wi-Fi a Fusion Core jelzéseiből (start_core_net)
+        self._core_dev = False          # 0.0.96: az eszközök és a meghajtók a Fusion Core jelzéseiből (start_core_dev)
         self._devices = []           # [{"role","name","dev","present"}]
         self._media = []             # [{"name","path"}]
         self._notes = []             # értesítésközpont (legújabb elöl)
@@ -1334,6 +1335,12 @@ class Shell(QObject):
                               flush=True)
                     else:
                         self.local_note("wifi", "Wi-Fi: kapcsolódva", w["ssid"] + (f"  ({w['ip']})" if w["ip"] else ""))
+                elif w["state"] == "kikapcsolva":
+                    # szándékos kikapcsolás (a gép Wi-Fi-gombja — 0.0.96 —, vagy a Beállítások): azonnal szól, és nem
+                    # jön utána „a kapcsolat megszakadt”
+                    self._wifi_lost = None
+                    self.local_note("wifi", "Wi-Fi kikapcsolva", "Bekapcsolás: a gép Wi-Fi-gombja vagy Beállítások → Wi-Fi",
+                                    "fusion-settings wifi")
                 elif old.get("state") == "connected":
                     self._wifi_lost = {"t": now, "ssid": old.get("ssid", ""), "notified": False}
                     # jelzésből működve nincs 5 mp-es ütem: a türelmi idő végén magától újranéz (0.0.95)
@@ -1370,6 +1377,11 @@ class Shell(QObject):
             self.tick_screen()      # a tétlenségi idő (Beállítások → Rendszer → Energia) újra érvényes
 
     def tick_devices(self):
+        """2 mp-enként: a fedél állapota (ennek nincs jelzése felhasználói jogon); az eszközök és a meghajtók csak akkor,
+        ha a Fusion Core Devices modulja nem érhető el (0.0.96 óta onnan jelzésből jönnek — start_core_dev)"""
+        if self._core_dev:
+            self.tick_lid(self._devices)
+            return
         devs = fdev.present()      # Fúzió API: minden .role szerep (egy új szerep kódváltozás nélkül megjelenik)
         media = []
         try:
@@ -1382,6 +1394,85 @@ class Shell(QObject):
         except OSError:
             pass
         self.tick_lid(devs)
+        self.apply_devices(devs, media)
+
+    # --- Fusion Core, Devices modul (0.0.96): szerepek és meghajtók jelzésből ---
+    def start_core_dev(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusServiceWatcher
+        self._core_dev = False
+        self._core_dev_props = {}
+        bus = QDBusConnection.sessionBus()
+        if not bus.isConnected():
+            return
+        bus.connect("org.fusionos.Core", "/org/fusionos/Core/Devices", "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged", self._core_dev_changed)
+        self._core_dev_watch = QDBusServiceWatcher("org.fusionos.Core", bus,
+                                                   QDBusServiceWatcher.WatchModeFlag.WatchForOwnerChange, self)
+        self._core_dev_watch.serviceOwnerChanged.connect(lambda name, old, new: self._core_dev_load() if new
+                                                         else self._core_dev_lost())
+        self._core_dev_load()
+
+    def _core_dev_load(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusMessage, QDBusPendingCallWatcher
+        m = QDBusMessage.createMethodCall("org.fusionos.Core", "/org/fusionos/Core/Devices",
+                                          "org.freedesktop.DBus.Properties", "GetAll")
+        m.setArguments(["org.fusionos.Core.Devices"])
+        self._core_dev_pending = QDBusPendingCallWatcher(QDBusConnection.sessionBus().asyncCall(m, 10000), self)
+
+        def done(w):
+            from PyQt6.QtDBus import QDBusPendingReply
+            r = QDBusPendingReply(w)
+            v = r.value() if not r.isError() else None
+            if not isinstance(v, dict) or "Roles" not in v:
+                self._core_dev_lost()          # a Python-változatban nincs Devices modul → marad a lekérdezés
+                return
+            self._core_dev_props = dict(v)
+            self._core_dev = True
+            print("fusion-shell: eszközök: a Fusion Core jelzéseiből (nincs 2 mp-es lekérdezés)", flush=True)
+            self._core_dev_apply()
+        self._core_dev_pending.finished.connect(done)
+
+    def _core_dev_lost(self):
+        if self._core_dev:
+            print("fusion-shell: eszközök: a Fusion Core nem érhető el — 2 mp-es lekérdezés", flush=True)
+        self._core_dev = False
+
+    @pyqtSlot("QDBusMessage")
+    def _core_dev_changed(self, msg):
+        args = msg.arguments()
+        if len(args) < 2 or args[0] != "org.fusionos.Core.Devices" or not self._core_dev:
+            return
+        self._core_dev_props.update(dict(args[1]))
+        self._core_dev_apply()
+
+    @staticmethod
+    def _dbus_rows(v):
+        """az a(ssbs) / a(ss) a PyQt6-ban QDBusArgument-ként jön: soronként kibontjuk"""
+        from PyQt6.QtDBus import QDBusArgument
+        if not isinstance(v, QDBusArgument):
+            return [list(x) for x in (v or [])]
+        rows = []
+        v.beginArray()
+        while not v.atEnd():
+            v.beginStructure()
+            row = []
+            while not v.atEnd():
+                row.append(v.asVariant())
+            v.endStructure()
+            rows.append(row)
+        v.endArray()
+        return rows
+
+    def _core_dev_apply(self):
+        p = self._core_dev_props
+        for k in ("Roles", "Media"):
+            if not isinstance(p.get(k), list):
+                p[k] = self._dbus_rows(p.get(k))
+        devs = [{"role": r[0], "name": r[1], "present": bool(r[2]), "dev": r[3]} for r in p["Roles"] if len(r) == 4]
+        media = [{"name": m[0], "path": m[1]} for m in p["Media"] if len(m) == 2]
+        self.apply_devices(devs, media)
+
+    def apply_devices(self, devs, media):
         if devs != self._devices or media != self._media:
             if not self._first:
                 old = {d["role"]: d for d in self._devices}
@@ -1474,6 +1565,7 @@ def main():
 
     shell.tick_clock(); shell.poll_windows(); shell.tick_devices(); shell.tick_screen(); shell.tick_wifi(); shell.start_sound()
     shell.start_core_net()
+    shell.start_core_dev()
     shell.startup_notes()
     shell.write_state()
     timers = []

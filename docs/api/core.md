@@ -48,7 +48,7 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
 | `Version` | `s` | a Fúzió változata, pl. `0.0.93` |
 | `ApiVersion` | `u` | a szerződés változata (1) |
 | `Implementation` | `s` | `python` vagy `cpp` |
-| `Modules` | `as` | a kiszolgált modulok: `["Hardware", "Power"]` |
+| `Modules` | `as` | a kiszolgált modulok: `["Devices", "Hardware", "Network", "Power"]` (C++), `["Hardware", "Power"]` (Python) |
 | `Ping() → s` | metódus | él-e; a válasz a megvalósítás neve (méréshez: oda-vissza késés) |
 
 ## org.fusionos.Core.Power
@@ -104,6 +104,23 @@ engedi az ügynököt, tartalékként 30 mp-enként a jelerősség (`GetOrderedN
 Kliens: a Shell (felső sáv, Wi-Fi-értesítések) 0.0.95 óta ebből frissül; ha a Core vagy a modul nem érhető el (pl. a
 Python-változat fut), visszaáll az 5 mp-es lekérdezésre.
 
+## org.fusionos.Core.Devices (0.0.96, csak a C++-megvalósításban)
+
+Forrás: a szerepek a `.role` fájlokból (`FUSION_DEVICES_ROLES`, alap `/usr/lib/fusion/devices/roles`; kv-formátum,
+mint a `fusion.devices`), a jelenlét a `/dev/fusion/<szerep>` linkekből (a udev-szabályok hozzák létre; `FUSION_DEV`),
+**inotify**-jal (a `/dev/fusion` és a szerepek mappája; amíg a `/dev/fusion` nincs meg, a `/dev`), a meghajtók a
+`/proc/self/mounts` **POLLPRI**-jelzésére (a csatolások változásakor), a `FUSION_MEDIA_DIR` (alap
+`/run/media/<FUSION_MEDIA_USER>`) alatt. 150 ms-os összevonás; lekérdező időzítő nincs.
+
+| tag | típus | |
+|---|---|---|
+| `Roles` | `a(ssbs)` | (szerep, név, csatlakoztatva-e, eszköz pl. `ttyUSB0`) — ugyanaz, mint a `fusion.devices.present()` |
+| `Media` | `a(ss)` | a csatolt cserélhető meghajtók: (név, csatolási pont) |
+
+Kliens: a Shell (csatlakoztatás / leválasztás értesítései, az irányítópult eszközei) 0.0.96 óta ebből frissül; a fedél
+állapota (`/proc/acpi/button/lid`) továbbra is 2 mp-enként (felhasználói jogon nincs rá jelzés). Ha a Core vagy a modul
+nem érhető el, a 2 mp-es lekérdezés marad.
+
 ## A modulok
 
 | modul | mit cserél le | forrás (esemény) | állapot |
@@ -111,7 +128,7 @@ Python-változat fut), visszaáll az 5 mp-es lekérdezésre.
 | **Power** | a Shell 2 mp-es akku-lekérdezése | uevent | **0.0.93: kész (A, B)** |
 | **Hardware** | a hőfok-lekérdezés, a `fusion hwinfo` | hwmon (5 mp, változáskor jelez) | **0.0.93: kész (A, B)** |
 | **Network** | a Shell 5 mp-es `busctl`-hívásai (Wi-Fi) | iwd D-Bus-jelzései, SignalLevelAgent, rtnetlink | **0.0.95: kész (C++)** |
-| Devices | a 2 mp-es eszköz-lekérdezés (lézer, nyomtató, COM) | udev | terv |
+| **Devices** | a Shell 2 mp-es eszköz- és meghajtó-lekérdezése (lézer, nyomtató, pendrive) | inotify (`/dev/fusion`), a csatolások POLLPRI-jelzése | **0.0.96: kész (C++)** |
 | Storage | a kötetek (pendrive, SD) | udev + mount-figyelés | terv |
 | Graphics | a kijelzőprofil, GPU-órajel | a Hardware Layer állapotfájlja | terv |
 | Process | a Feladatkezelő listái | /proc (ritkán) | terv |

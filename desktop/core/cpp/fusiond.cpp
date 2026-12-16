@@ -22,6 +22,7 @@
 #include <QVariantMap>
 #include <cmath>
 #include "network.h"
+#include "devices.h"
 #include <csignal>
 #include <linux/netlink.h>
 #include <sys/socket.h>
@@ -54,6 +55,7 @@ static const QString IF_CORE = QStringLiteral("org.fusionos.Core");
 static const QString IF_POWER = QStringLiteral("org.fusionos.Core.Power");
 static const QString IF_HW = QStringLiteral("org.fusionos.Core.Hardware");
 static const QString IF_NET = QStringLiteral("org.fusionos.Core.Network");
+static const QString IF_DEV = QStringLiteral("org.fusionos.Core.Devices");
 static const QString IF_PROPS = QStringLiteral("org.freedesktop.DBus.Properties");
 
 // a tesztekhez: hamis /sys (FUSION_CORE_SYSFS=/tmp/x/sys) — a Python-változat ugyanezt érti
@@ -205,7 +207,7 @@ public:
 
     Core() {
         props[IF_CORE] = {{"Version", fusionVersion()}, {"ApiVersion", 1u}, {"Implementation", "cpp"},
-                          {"Modules", QStringList{"Hardware", "Network", "Power"}}};
+                          {"Modules", QStringList{"Devices", "Hardware", "Network", "Power"}}};
         props[IF_POWER] = readPower();
         props[IF_HW] = readTemps();
         // a szerződés: a program mellett (dbus/…, a képben is így van), különben a rögzített helyen
@@ -223,11 +225,12 @@ public:
         if (path == BASE + "/Power") return IF_POWER;
         if (path == BASE + "/Hardware") return IF_HW;
         if (path == BASE + "/Network") return IF_NET;
+        if (path == BASE + "/Devices") return IF_DEV;
         return {};
     }
     static QString pathForIface(const QString &iface) {
         return iface == IF_CORE ? BASE : iface == IF_POWER ? BASE + "/Power" : iface == IF_NET ? BASE + "/Network"
-                                                                                               : BASE + "/Hardware";
+             : iface == IF_DEV ? BASE + "/Devices" : BASE + "/Hardware";
     }
 
     // csak az adott úthoz tartozó felület (a teljes XML-ből kivágva) + a gyerek-csomópontok
@@ -239,7 +242,7 @@ public:
             int j = xml.indexOf("</interface>", i);
             if (i >= 0 && j > i) out = xml.mid(i, j - i + 12);
         }
-        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/>";
+        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/><node name=\"Devices\"/>";
         if (path == "/org/fusionos") out += "<node name=\"Core\"/>";
         if (path == "/org") out += "<node name=\"fusionos\"/>";
         return out;
@@ -295,8 +298,13 @@ public:
         for (auto it = fresh.cbegin(); it != fresh.cend(); ++it) {
             const QVariant &o = old.value(it.key());
             bool same;
-            if (it.key() == "Temperatures") same = o.value<TempList>() == it.value().value<TempList>();
+            // 0.0.96: egy még nem ismert tulajdonság mindig beíródik (az üres egyedi lista — pl. Media = [] — a hiányzó
+            // értékkel „egyenlő” lenne, és kimaradna a GetAll-ból)
+            if (!old.contains(it.key())) same = false;
+            else if (it.key() == "Temperatures") same = o.value<TempList>() == it.value().value<TempList>();
             else if (it.key() == "Wired") same = o.value<LinkList>() == it.value().value<LinkList>();
+            else if (it.key() == "Roles") same = o.value<RoleList>() == it.value().value<RoleList>();
+            else if (it.key() == "Media") same = o.value<MountList>() == it.value().value<MountList>();
             else same = o == it.value();
             if (!same) { old[it.key()] = it.value(); changed.insert(it.key(), QVariant::fromValue(wrap(it.value()))); }
         }
@@ -327,6 +335,11 @@ int main(int argc, char **argv) {
     Network::registerTypes();
     Network network([&](const QVariantMap &p) { core.update(IF_NET, p, bus); });
     if (!core.props.contains(IF_NET)) core.props[IF_NET] = network.current();
+
+    // Devices (0.0.96): eszközszerepek és meghajtók — inotify és a csatolások jelzése
+    Devices::registerTypes();
+    Devices devices([&](const QVariantMap &p) { core.update(IF_DEV, p, bus); });
+    if (!core.props.contains(IF_DEV)) core.props[IF_DEV] = devices.current();
 
     // uevent: power_supply → azonnali újraolvasás
     int fd = ::socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);

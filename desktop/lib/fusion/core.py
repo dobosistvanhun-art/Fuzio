@@ -128,7 +128,8 @@ def _try_impl(cmd, address):
 
 def selftest():
     """{"python": "ok:python", "cpp": "ok:cpp" | "nincs", "qml": "ok" | "hiba:…", "session": "ok:cpp" | "hiba:…",
-        "network": "ok:<Wi-Fi-állapot>" | "nincs" (Python-változat) | "hiba:…"}"""
+        "network": "ok:<Wi-Fi-állapot>" | "nincs" (Python-változat) | "hiba:…",
+        "devices": "ok:<szerepek száma>" | "nincs" (Python-változat) | "hiba:…"}"""
     res = {}
     bus, address = _private_bus()
     try:
@@ -173,6 +174,12 @@ def selftest():
             res["network"] = "ok:" + str(n.get("WifiState", "?"))
         except Exception:
             res["network"] = "nincs" if impl == "python" else "hiba:nincs-network"
+        # 0.0.96: a Devices modul — a szerepek száma (a képben legalább a lézer és a nyomtató)
+        try:
+            d = _get_all(conn, "/org/fusionos/Core/Devices", "org.fusionos.Core.Devices")
+            res["devices"] = "ok:%d" % len(d.get("Roles", []))
+        except Exception:
+            res["devices"] = "nincs" if impl == "python" else "hiba:nincs-devices"
     except Exception as e:
         res["session"] = "hiba:" + str(e)[:80]
     return res

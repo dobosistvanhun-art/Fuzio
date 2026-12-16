@@ -9,6 +9,15 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.96: Fusion Core — Devices modul (C++), a gép Wi-Fi-gombja
+- István: a 0.0.95 rendben; a Wi-Fi fizikai gombja nem reagál → a 7.0-s képből hiányzó laptop-gombmodulok
+  (`wireless-hotkey`, `hp-wmi` + más gyártók) az `EXTRA_MODULES`-ben; kikapcsoláskor „Wi-Fi kikapcsolva” értesítés.
+- Kész: `desktop/core/cpp/devices.{h,cpp}` (inotify a `/dev/fusion`-ön, a csatolások POLLPRI-jelzése), szerződés +
+  leírás, a Shell eszközei / meghajtói a Core jelzéseiből (a 2 mp-es ütem csak a fedél), teszt 9/9, önteszt `devices=ok:…`;
+  javítás: üres listás tulajdonság sem marad ki a `GetAll`-ból. `docs/W13-core-devices.md`.
+- **Nem próbált:** a Wi-Fi-gomb a ZBookon, valódi lézer / nyomtató / pendrive, QEMU.
+- Következő a sorrendben: Storage.
+
 ## 2026-12-16 — 0.0.95: Fusion Core — Network modul (C++)
 - ZBook-mérés a 0.0.94-gyel: ébresztés 52/52 /perc (előtte 240/299), C++: PSS 3,3 MB, 10 ms CPU / perc, indulás 34 ms.
 - Kész: `desktop/core/cpp/network.{h,cpp}` (iwd-jelzések, SignalLevelAgent, rtnetlink), a szerződés és a leírás, a
