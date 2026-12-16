@@ -93,6 +93,8 @@ rescue() {
 
 # betűkészlet (magyar ékezetek) — fbcon=nodefer mellett azonnal betölthető
 [ -r /usr/share/fusion/console.psf ] && loadfont < /usr/share/fusion/console.psf 2>/dev/null
+# magyar billentyűzet a mentőhéjhoz (AltGr: | \ [ ] { } @ & # $ …; ő ű é á…) — 0.0.93
+[ -r /usr/share/fusion/hu.bmap ] && loadkmap < /usr/share/fusion/hu.bmap 2>/dev/null
 
 # 1. modulok
 if [ -r /lib/modules/fusion/modules.order ]; then

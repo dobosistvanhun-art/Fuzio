@@ -44,6 +44,8 @@ _make_initramfs() {
         [ "$app" = busybox ] || ln -s busybox "$ir/bin/$app"
     done
     install -m 0755 "$initsrc" "$ir/init"
+    # magyar konzol-billentyűtérkép a mentőhéjhoz (0.0.93; tools/make-console-keymap.py)
+    install -m 0644 "$FUSION_ROOT/initramfs/fusion/hu.bmap" "$ir/usr/share/fusion/hu.bmap"
     install -m 0755 "$FUSION_ROOT/hardware/fusion-hwprobe" "$ir/usr/lib/fusion/hardware/fusion-hwprobe"
     cp -r "$FUSION_ROOT/hardware/profiles" "$ir/usr/lib/fusion/hardware/profiles"
     printf "FUSION_VERSION='%s'\nFUSION_MILESTONE='%s'\nFUSION_PRETTY_NAME='Fúzió %s (%s)'\n" \

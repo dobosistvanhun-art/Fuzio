@@ -1,0 +1,59 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!--
+  Fusion Core — a szerződés (0.0.93, első változat: API 1). Munkamenet-busz, név: org.fusionos.Core.
+  Leírás és szabályok: docs/api/core.md. Két megvalósítás ugyanerre a felületre: Python (desktop/core/fusiond.py)
+  és C++ (desktop/core/cpp/fusiond.cpp) — a „Implementation” tulajdonság mondja meg, melyik fut.
+  A változásokat a szabványos org.freedesktop.DBus.Properties.PropertiesChanged jelzés közli (lekérdezés helyett).
+-->
+<node>
+  <!-- /org/fusionos/Core — a szolgáltatás maga -->
+  <interface name="org.fusionos.Core">
+    <!-- a Fúzió változata (pl. "0.0.93") -->
+    <property name="Version" type="s" access="read"/>
+    <!-- a szerződés változata; nem visszafelé kompatibilis változásnál nő -->
+    <property name="ApiVersion" type="u" access="read"/>
+    <!-- "python" vagy "cpp" -->
+    <property name="Implementation" type="s" access="read"/>
+    <!-- a szolgáltatás által kiszolgált modulok, pl. ["Hardware", "Power"] -->
+    <property name="Modules" type="as" access="read"/>
+    <!-- él-e; a válasz a megvalósítás neve (mérésekhez: oda-vissza késés) -->
+    <method name="Ping">
+      <arg name="implementation" type="s" direction="out"/>
+    </method>
+  </interface>
+
+  <!-- /org/fusionos/Core/Power — energiaellátás (akkumulátor, hálózati táp) -->
+  <interface name="org.fusionos.Core.Power">
+    <!-- van-e akkumulátor -->
+    <property name="HasBattery" type="b" access="read"/>
+    <!-- hálózati tápon van-e (nincs adat: false) -->
+    <property name="OnAc" type="b" access="read"/>
+    <!-- töltöttség 0–100; -1: nincs akkumulátor -->
+    <property name="Percent" type="i" access="read"/>
+    <!-- "charging", "discharging", "full", "not-charging", "unknown", "none" -->
+    <property name="State" type="s" access="read"/>
+    <!-- becsült idő percben (merülésnél a lemerülésig, töltésnél a feltöltésig); -1: nincs becslés -->
+    <property name="Minutes" type="i" access="read"/>
+    <!-- kapacitás a gyárihoz képest, %; -1: ismeretlen -->
+    <property name="Health" type="i" access="read"/>
+    <!-- egy sor emberi olvasásra (magyarul), pl. "Akkumulátor: 81 %, merül, még kb. 2 ó 10 p" -->
+    <property name="Summary" type="s" access="read"/>
+    <!-- azonnali újraolvasás (a változás a PropertiesChanged jelzéssel jön) -->
+    <method name="Refresh"/>
+  </interface>
+
+  <!-- /org/fusionos/Core/Hardware — a gép hardvere és hőmérői -->
+  <interface name="org.fusionos.Core.Hardware">
+    <!-- a processzor legmagasabb hőmérséklete, °C; -1: nincs mérő -->
+    <property name="CpuTemp" type="i" access="read"/>
+    <!-- a grafikus kártya hőmérséklete, °C; -1: nincs mérő -->
+    <property name="GpuTemp" type="i" access="read"/>
+    <!-- minden hőmérő: (chip, címke, °C) -->
+    <property name="Temperatures" type="a(ssd)" access="read"/>
+    <!-- a gép leírása JSON-ban (a mezők: docs/api/cli.md, „fusion hwinfo”) — ritkán kell, ezért metódus -->
+    <method name="Inventory">
+      <arg name="json" type="s" direction="out"/>
+    </method>
+  </interface>
+</node>

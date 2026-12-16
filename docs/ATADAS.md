@@ -9,6 +9,19 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — félkész munka (a `munka/0.0.93` ágon, István: „tarts kis szünetet, ments mindent”)
+- ZBook a 0.0.92-vel: **minden rendben** (István, 13:15) — a 7.0-s kernel, a Wine 12.0-rc2, a 0.0.88–0.0.92 együtt.
+- István: „4. és 3. pont mehet” → (3) magyar billentyűzet a mentőhéjban, (4) az audit első Core-lépése.
+- **Kész:** (3) `tools/make-console-keymap.py`, `tools/data/kernel-defkeymap.bmap` (a 7.0 `dumpkmap`-je), 
+  `initramfs/fusion/hu.bmap`, `build.sh` bemásolja, az `init` `loadkmap`-pel betölti — QEMU-ban gépelve: | \ [ @ { ő á é ű,
+  QWERTZ, Shift+AltGr (Ä Í ~). 
+- **Félkész:** (4) a szerződés `desktop/core/dbus/org.fusionos.Core.xml` (Core, Power, Hardware), a Python-fusiond
+  `desktop/core/fusiond.py` (Gio, netlink uevent, 5 mp-es hőmérő) — saját buszon fut, a Ping, a tulajdonságok és az
+  Inventory válaszol; **hiba:** a GetAll rossz objektumon próbálva („No such interface” — a próbaparancs hibája, a
+  /org/fusionos/Core/Power úton kell). Hátra: `docs/api/core.md`, a C++ fusiond + `Fusion.Core` QML-modul (build-lépés
+  chrootban), `fusion-core-bench` (memória, indulás, ébresztések, késés), az irányítópult akku / hőfok kártyája a
+  Core-ra, munkamenet-indítás, VERSION 0.0.93, README.
+
 ## 2026-12-16 — 0.0.92: a 7.0-s indítási hiba javítva (üres initramfs-modullista)
 - A 0.0.91 kiírása a ZBookon: `modulok:` üres, `lemezek: nincs`. Ok: `_resolve_modules` a `pipefail` alatt a 7.0-ban
   beépített `xhci-pci`-nél csendben kilépett (folyamat-behelyettesítésben) → üres lista, nincs `ahci`.
