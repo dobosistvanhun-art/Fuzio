@@ -44,3 +44,15 @@
   `linux-modules-@KERNEL_ABI@` sor a `packages.list`-be, a 470-es profil vissza a `hardware/profiles/` alá.
 - A futó gépen: az A/B frissítés miatt a másik slotban a 0.0.88 marad (Beállítások → Rendszerfrissítés → visszaállítás).
 - Dokk: Beállítások → Asztal → Dokk → Mindig látszik (`fusion-style set dock fixed`).
+
+## 0.0.91 — az első ZBook-indítás a 7.0-val nem sikerült
+- István (2026-12-16, fénykép): „Fúzió: a rendszer nem indítható. A rendszerkép partíciója nem található (FUSION_B).”
+  — a 0.0.90 próba-indítása; három sikertelen próba után a 0.0.88 indul magától.
+- A felhőben (QEMU, ugyanaz a 7.0-s kernel és modulkészlet, AHCI-vezérlő, GPT FUSION_A/B/DATA): az `ahci` és a
+  `libahci` betöltődik, a lemez és mindhárom partíció látszik — a hiba ott nem jön elő. A 7.0-ban a `libata`,
+  `scsi_mod`, `sd_mod`, `ata_piix`, `xhci-pci`, `ehci-pci` beépített; az `nvme` modul (de a ZBook a SATA-s ADATA
+  SSD-ről indul).
+- 0.0.91: az init a hiba helyén kiírja a hibakereséshez kellő adatokat (be nem töltött modulok, lemezek,
+  partíciók, boot-lemez, a kernelnapló SATA-sorai), és Enterrel mentőhéj kérhető (`dmesg | less`). A következő
+  lépés a ZBook képernyőjének fényképe ezzel a kiírással.
+- A letöltő javítása: haladás 15 mp-enként, akadásnál újrapróbálás és folytatás (`curl -C -`).

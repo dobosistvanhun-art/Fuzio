@@ -3,10 +3,19 @@
 
 # _download <url> <célfájl> <sha256>: letöltés .part fájlba, ellenőrzés, átnevezés
 _download() {
-    local url="$1" file="$2" sum="$3"
-    if have curl; then curl -fsSL --retry 3 -o "$file.part" "$url" || { rm -f "$file.part"; return 1; }
-    elif have wget; then wget -q -O "$file.part" "$url" || { rm -f "$file.part"; return 1; }
-    else warn "nincs curl/wget a közvetlen letöltéshez"; return 1; fi
+    local url="$1" file="$2" sum="$3" mon rc
+    # 0.0.91: a nagy csomagoknál (a 7.0-s linux-modules ~166 MB) 15 mp-enként kiírja, hol tart — enélkül egy lassú
+    # letöltés lefagyásnak látszott; ha 2 percig 10 kB/s alatt marad, a curl megszakítja és újrapróbálja (folytatva)
+    ( while sleep 15; do [ -f "$file.part" ] && info "  … $(( $(stat -c %s "$file.part" 2>/dev/null || echo 0) / 1048576 )) MB"; done ) &
+    mon=$!
+    if have curl; then
+        curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --speed-limit 10240 --speed-time 120 \
+             -C - -o "$file.part" "$url"
+        rc=$?
+    elif have wget; then wget -q -c --timeout=120 --tries=5 -O "$file.part" "$url"; rc=$?
+    else kill "$mon" 2>/dev/null; warn "nincs curl/wget a közvetlen letöltéshez"; return 1; fi
+    kill "$mon" 2>/dev/null; wait "$mon" 2>/dev/null
+    [ "$rc" -eq 0 ] || { rm -f "$file.part"; return 1; }
     if [ "$(sha256sum "$file.part" | cut -d' ' -f1)" != "$sum" ]; then
         rm -f "$file.part"; die "${file##*/}: a letöltött csomag ellenőrzőösszege nem egyezik"
     fi

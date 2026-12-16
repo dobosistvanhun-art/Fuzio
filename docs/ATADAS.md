@@ -9,6 +9,16 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.91: hibakeresés a 7.0-s indítási hibához, letöltő-javítás
+- ZBook, 0.0.90 (fénykép): „A rendszerkép partíciója nem található (FUSION_B)” a próba-indításnál → a 0.0.88-ra
+  esik vissza. A build előtte a 166 MB-os modulcsomagnál `curl: (18)`-cal megszakadt (kézi letöltéssel ment tovább).
+- QEMU-ban (7.0 + a mi initramfs-ünk + AHCI) a partíciók látszanak — **a ZBook-hiba oka még ismeretlen.**
+- `initramfs/fusion/init`: `diag()` a rescue-ben (be nem töltött modulok + hibaüzenet, modulok, lemezek, partíciók,
+  boot-lemez, kernelnapló SATA-sorai), a próba-indításnál Enter → mentőhéj. `build/steps/fetch.sh`: haladás 15 mp-enként,
+  `curl --retry-all-errors --speed-limit -C -`.
+- **Következő:** a ZBook képernyőjének fényképe a hibakereső kiírással; ha a 7.0 nem javítható, vissza a 6.8-ra
+  (build.conf, `docs/W9-kernel-wine-dokk.md` „Visszavonás”).
+
 ## 2026-12-16 — 0.0.90: saját színes ikonkészlet, rendszerfigyelő, Hardver-oldal
 - A 0.0.88-ban vállalt sorrend két lépése egyben (István: „mehet minden végig, csak a nagyobb munkák után tesztelünk”).
 - Ikonok: `tools/make-icons.py` új csempe (színátmenet, fény, szegély, árnyék), mind a 28 `app-*.svg`; a programtár a

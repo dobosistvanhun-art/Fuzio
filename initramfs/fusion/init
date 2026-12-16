@@ -54,15 +54,36 @@ set_bootnext() {
     cat /run/bootnext.bin > "$d/BootNext-$g" 2>/dev/null
 }
 
+# 0.0.91: hibakeresés a képernyőn (a lemez nem látszik → naplót írni sincs hova; fényképezhető)
+diag() {
+    printf '\033[1;33m— hibakeresés —\033[0m kernel %s\n' "$(uname -r)"
+    [ -s /run/insmod.fail ] && printf 'nem töltődött be: %s\n' "$(tr '\n' ' ' < /run/insmod.fail)" \
+        && tail -n 3 /run/insmod.log 2>/dev/null
+    printf 'modulok: %s\n' "$(cut -d' ' -f1 /proc/modules | tr '\n' ' ')"
+    l=""; for b in /sys/block/*; do n=${b##*/}; case "$n" in loop*|ram*|zram*) continue ;; esac
+        l="$l $n($(( $(cat "$b/size" 2>/dev/null || echo 0) / 2097152 ))G)"; done
+    printf 'lemezek:%s\n' "${l:- nincs}"
+    printf 'partíciók: %s\n' "$(grep -h '^PARTNAME=' /sys/class/block/*/uevent 2>/dev/null | cut -d= -f2 | tr '\n' ' ')"
+    printf 'boot-lemez: %s\n' "${BOOTDISK:-ismeretlen}"
+    dmesg | grep -iE 'ahci|ata[0-9]|nvme|scsi|sd[a-z]|usb-storage|error|fail|link down' | grep -v 'pci_bus\|ACPI' | tail -n 14
+}
+
 rescue() {
     printf '\n\033[1;31mFúzió: a rendszer nem indítható.\033[0m\n%s\n\n' "$*"
+    diag
+    echo
     if [ -n "$TRIAL" ]; then
         # próba-indítás: újraindítás — a systemd-boot számlálója fogy, a 3. sikertelen próba után
         # magától a korábbi (véglegesített) rendszer indul
         w=15; has_arg fusion.test && w=3
         printf 'Ez egy frissítés utáni próba-indítás (%s).\nÚjraindítás %s mp múlva — ha többször sem sikerül, a korábbi rendszer indul.\n' "${COUNTPATH:-$ENTRY}" "$w"
         set_bootnext && printf 'A következő indítás is innen (UEFI BootNext).\n'
-        sleep "$w"; reboot -f
+        printf 'Enter: mentőhéj (az újraindítás helyett).\n'
+        if read -r -t "$w" _ 2>/dev/null; then
+            printf 'Mentőhéj — "reboot -f" újraindít, "dmesg | less" a teljes kernelnapló.\n'
+            setsid cttyhack sh
+        fi
+        reboot -f
     fi
     printf 'Mentőhéj — "reboot -f" újraindít, "poweroff -f" kikapcsol.\n'
     printf 'A Fúzió diagnosztika a boot menüből is elérhető.\n\n'
@@ -76,7 +97,7 @@ rescue() {
 # 1. modulok
 if [ -r /lib/modules/fusion/modules.order ]; then
     while read -r m; do
-        [ -n "$m" ] && insmod "/lib/modules/fusion/$m" 2>/dev/null
+        [ -n "$m" ] && { insmod "/lib/modules/fusion/$m" 2>>/run/insmod.log || echo "$m" >> /run/insmod.fail; }
     done < /lib/modules/fusion/modules.order
 fi
 
