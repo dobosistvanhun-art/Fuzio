@@ -8,7 +8,9 @@ set -Eeuo pipefail
 # hiba esetén a sor és a parancs (az mmdebstrap csak annyit ír, hogy a hook leállt)
 trap 'echo "  [customize] HIBA: a(z) $LINENO. sorban: $BASH_COMMAND (kilépési kód: $?)" >&2' ERR
 R="$1"
-: "${FUSION_ROOT:?}" "${FUSION_VERSION:?}" "${FUSION_MILESTONE:?}" "${KERNEL_ABI:?}" "${FUSION_NVIDIA_KO:?}" "${NVIDIA_MODULES:?}"
+: "${FUSION_ROOT:?}" "${FUSION_VERSION:?}" "${FUSION_MILESTONE:?}" "${KERNEL_ABI:?}" "${FUSION_BASE_MODULES:?}"
+# 0.0.89: a zárt NVIDIA-driver kikapcsolható (build.conf: NVIDIA_ENABLE=0) — ekkor a FUSION_NVIDIA_KO üres
+FUSION_NVIDIA_KO=${FUSION_NVIDIA_KO:-}; NVIDIA_MODULES=${NVIDIA_MODULES:-}
 : "${FUSION_EXTRA_ROOT:?}" "${EXTRA_MODULES:?}" "${FIRMWARE_FILES:?}" "${FUSION_WINE_BUILD:?}" "${FUSION_WINE_ID:?}" "${FUSION_ICU_BUILD:?}"
 in_root() { chroot "$R" "$@"; }
 
@@ -31,22 +33,34 @@ ln -sf /usr/lib/fusion/bin/fusion-wifi "$R/usr/bin/fusion-wifi"
 ln -sf /usr/lib/fusion/bin/fusion-update "$R/usr/sbin/fusion-update"
 mkdir -p "$R/data"
 
-echo "  [customize] NVIDIA kernelmodulok ($KERNEL_ABI)"
+# 0.0.89: a kernelmodulok nem apt-tal jönnek (a 7.0-s linux-modules csomag mind a ~6900 modult hozná, ~160 MB),
+# hanem a letöltött csomagból (build/fusion-build fetch) másolódnak: az alaplista (build/config/kernel-base-modules.list)
+# és az EXTRA_MODULES, a függőségeikkel; mellé a kernel modules.builtin* és modules.order fájljai (a depmod-hoz)
 kdir="$R/usr/lib/modules/$KERNEL_ABI"
-[ -d "$kdir" ] || { echo "  [customize] HIBA: nincs $kdir"; exit 1; }
-mkdir -p "$kdir/updates/nvidia"
-for m in $NVIDIA_MODULES; do
-    install -m 0644 "$FUSION_NVIDIA_KO/$m.ko" "$kdir/updates/nvidia/$m.ko"
+xsrc="$FUSION_EXTRA_ROOT/lib/modules/$KERNEL_ABI"
+[ -d "$xsrc" ] || { echo "  [customize] HIBA: nincs $xsrc (build/fusion-build fetch)"; exit 1; }
+mkdir -p "$kdir"
+for f in modules.builtin modules.builtin.modinfo modules.order; do
+    [ -r "$xsrc/$f" ] && install -m 0644 "$xsrc/$f" "$kdir/$f"
 done
 
-echo "  [customize] kiegészítő kernelmodulok (linux-modules-extra): $EXTRA_MODULES"
+if [ -n "$FUSION_NVIDIA_KO" ]; then
+    echo "  [customize] NVIDIA kernelmodulok ($KERNEL_ABI)"
+    mkdir -p "$kdir/updates/nvidia"
+    for m in $NVIDIA_MODULES; do
+        install -m 0644 "$FUSION_NVIDIA_KO/$m.ko" "$kdir/updates/nvidia/$m.ko"
+    done
+else
+    echo "  [customize] zárt NVIDIA-driver: nincs (NVIDIA_ENABLE=0) — Nouveau"
+fi
+
+echo "  [customize] kernelmodulok: alaplista ($(echo $FUSION_BASE_MODULES | wc -w)) + kiegészítők: $EXTRA_MODULES"
 # a kiválasztott modulok és a függőségeik; ami már a képben van, nem másoljuk újra
-xsrc="$FUSION_EXTRA_ROOT/lib/modules/$KERNEL_ABI"
 modkey() { basename "$1" | sed 's/\.ko.*$//' | tr '-' '_'; }
 idx_img=$(mktemp); idx_src=$(mktemp)
 find "$kdir" -name '*.ko*' | while read -r f; do echo "$(modkey "$f") $f"; done > "$idx_img"
 find "$xsrc" -name '*.ko*' | while read -r f; do echo "$(modkey "$f") $f"; done > "$idx_src"
-queue=$EXTRA_MODULES; copied=""
+queue="$FUSION_BASE_MODULES $EXTRA_MODULES"; copied=""
 while :; do
     # shellcheck disable=SC2086  # a sor szóközzel elválasztott modullista
     set -- $queue; [ $# -gt 0 ] || break
@@ -70,8 +84,11 @@ for m in $EXTRA_MODULES; do
     in_root modinfo -k "$KERNEL_ABI" -n "$m" >/dev/null 2>&1 \
         || { echo "  [customize] HIBA: a(z) $m modul nem látható a depmod után"; exit 1; }
 done
-in_root modinfo -k "$KERNEL_ABI" -F version nvidia >/dev/null \
-    || { echo "  [customize] HIBA: az nvidia modul nem látható a depmod után"; exit 1; }
+if [ -n "$FUSION_NVIDIA_KO" ]; then
+    in_root modinfo -k "$KERNEL_ABI" -F version nvidia >/dev/null \
+        || { echo "  [customize] HIBA: az nvidia modul nem látható a depmod után"; exit 1; }
+fi
+echo "  [customize] kernelmodulok a képben: $(find "$kdir" -name '*.ko*' | wc -l)"
 
 echo "  [customize] grafikus szerver (a Fúzió Hardware Layer beállításaival)"
 # az Xorg eszköz- és jogosultság-beállítása a bootkor a hardverprofilból készül

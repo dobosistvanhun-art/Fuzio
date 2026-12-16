@@ -305,10 +305,10 @@ step_test() {
             _check "$log" "FUSION-M6: SHELL ready=yes .*panel=1 .*menu=1" "Fúzió Shell: panel és Start menü" || ok_run=0
             _check "$log" 'FUSION-M6: USERDIRS XDG_DOWNLOAD_DIR="$HOME/Letöltések" dir=van' "Letöltések mappa (XDG)" || ok_run=0
             _check "$log" "FUSION-M6: FLATPAK-DL path=/home/fusion/Letöltések host=/home/fusion/Letöltések/fusion-flatpak-letoltes.AppImage" "Flatpak-program letöltése a valódi Letöltések mappába" || ok_run=0
-            _check "$log" "FUSION-M6: X11 _NET_WM_WINDOW_TYPE_DOCK top=34 dock=78 dockview=1" "felső sáv (34 px) és dokk (78 px sáv), mindkettő foglal" || ok_run=0
+            _check "$log" "FUSION-M6: X11 _NET_WM_WINDOW_TYPE_DOCK top=34 dock=0 dockview=1" "felső sáv (34 px foglalás) és dokk (0.0.89: automatikusan elbújik, nem foglal), mindkettő foglal" || ok_run=0
             _check "$log" "FUSION-M6: COSMIC library=1/library overview=1/overview keys=2 dock=[1-9]" "programtár (Super+A), áttekintő (Super+W), dokk" || ok_run=0
             _check "$log" "FUSION-M6: STYLE picom=fut mode=xrender include=van" "megjelenés: kompozitor (picom, a VM-profilban XRender), JWM-stílus" || ok_run=0
-            _check "$log" "FUSION-M6: ARCULAT wallpaper=ibolya glass=igen file=van desktops=4" "arculat: háttérkép, áttetsző panelek (picom fut), négy asztal" || ok_run=0
+            _check "$log" "FUSION-M6: ARCULAT wallpaper=ibolya glass=igen dock=auto file=van desktops=4" "arculat: háttérkép, áttetsző panelek (picom fut), négy asztal" || ok_run=0
             _check "$log" "FUSION-M6: NOTIFY rc=0 last=Fúzió önteszt toasts=[1-9]" "értesítés a D-Buson (org.freedesktop.Notifications) → buborék" || ok_run=0
             _check "$log" "FUSION-FILES: RESULT ok" "Fájlkezelő: másolás, mozgatás, törlés, archívumok, keresés, összehasonlítás" || ok_run=0
             _check "$log" "FUSION-M6: FILES window=1" "Fájlkezelő ablak" || ok_run=0

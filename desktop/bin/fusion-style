@@ -10,6 +10,7 @@
     fusion-style set compositor be|ki
     fusion-style set wallpaper ibolya|ocean|ej|sima    háttérkép (0.0.88; sima = egyszínű, a Beállítások háttérszíne)
     fusion-style set blur be|ki            elmosás az áttetsző panelek mögött (0.0.88; csak OpenGL-kompozitorral)
+    fusion-style set dock auto|fixed       a dokk: automatikusan elbújik / mindig látszik és helyet foglal (0.0.89)
     fusion-style --json                  állapot JSON-ban
 """
 import json
@@ -55,7 +56,7 @@ def status():
     corner = next(n for i, n, _a, _b in style.CORNERS if i == s["corners"])
     return {"accent": s["accent"], "accentName": name, "corners": s["corners"], "cornersName": corner,
             "compositor": s["compositor"], "backend": style.compositor_backend(), "running": picom_running(),
-            "wallpaper": s["wallpaper"], "blur": s["blur"], "glass": style.glass_active(s)}
+            "wallpaper": s["wallpaper"], "blur": s["blur"], "glass": style.glass_active(s), "dock": s["dock"]}
 
 
 def main(argv):
@@ -67,7 +68,7 @@ def main(argv):
             print(f"Kiemelőszín: {st['accentName']} ({st['accent']})  ·  lekerekítés: {st['cornersName']}  ·  "
                   f"kompozitor: {'be' if st['compositor'] else 'ki'} ({st['backend']}, "
                   f"{'fut' if st['running'] else 'nem fut'})  ·  háttérkép: {st['wallpaper']}  ·  "
-                  f"elmosás: {'be' if st['blur'] else 'ki'}  ·  üveg: {'igen' if st['glass'] else 'nem'}")
+                  f"elmosás: {'be' if st['blur'] else 'ki'}  ·  üveg: {'igen' if st['glass'] else 'nem'}  ·  dokk: {st['dock']}")
         return 0
     cmd = argv[0]
     if cmd == "session":
@@ -97,6 +98,8 @@ def main(argv):
                 style.save(**{k: YES[v.lower()]})
             elif k == "wallpaper":
                 style.save(wallpaper=v.lower())
+            elif k == "dock":
+                style.save(dock=v.lower())
             else:
                 raise ValueError(f"ismeretlen kulcs: {k}")
         except ValueError as e:

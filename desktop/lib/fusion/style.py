@@ -49,7 +49,11 @@ WALLPAPERS = [
     ("sima", "Egyszínű"),
 ]
 WALLPAPER_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))), "wallpapers")
-DEFAULTS = {"accent": "#8b7cf6", "corners": "round", "compositor": True, "wallpaper": "ibolya", "blur": True}
+# a dokk (0.0.89): "auto" = nem foglal helyet, elbújik, ha egy ablak rálóg (a képernyő aljára húzott egérrel előjön);
+# "fixed" = mindig látszik, a nagyított ablakok fölötte érnek véget (0.0.87–0.0.88)
+DOCK_MODES = [("auto", "Automatikusan elbújik"), ("fixed", "Mindig látszik")]
+DEFAULTS = {"accent": "#8b7cf6", "corners": "round", "compositor": True, "wallpaper": "ibolya", "blur": True,
+            "dock": "auto"}
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -69,6 +73,8 @@ def load():
                 s["wallpaper"] = d["wallpaper"]
             if isinstance(d.get("blur"), bool):
                 s["blur"] = d["blur"]
+            if d.get("dock") in {m[0] for m in DOCK_MODES}:
+                s["dock"] = d["dock"]
     except (OSError, ValueError):
         pass
     return s
@@ -90,6 +96,10 @@ def save(**kw):
         elif k == "wallpaper":
             if v not in {w[0] for w in WALLPAPERS}:
                 raise ValueError(f"ismeretlen háttérkép: {v}")
+            s[k] = v
+        elif k == "dock":
+            if v not in {m[0] for m in DOCK_MODES}:
+                raise ValueError(f"ismeretlen dokk-mód: {v} (auto vagy fixed)")
             s[k] = v
         else:
             raise ValueError(f"ismeretlen kulcs: {k}")
@@ -131,7 +141,7 @@ def qml(s=None):
     s = s or load()
     wp = wallpaper_path(s)
     return {"accent": s["accent"], "accentDim": _dim(s["accent"]), "radius": _corner(s)[2], "corners": s["corners"],
-            "glass": (g := glass_active(s)), "blur": g and s["blur"] and compositor_backend() == "glx", "wallpaper": ("file://" + wp) if wp else "", "wallpaperId": s["wallpaper"]}
+            "glass": (g := glass_active(s)), "blur": g and s["blur"] and compositor_backend() == "glx", "wallpaper": ("file://" + wp) if wp else "", "wallpaperId": s["wallpaper"], "dock": s["dock"]}
 
 
 def compositor_backend(env_path=DISPLAY_ENV):

@@ -9,6 +9,9 @@ _resolve_modules() {
     _visit() {
         local m="$1" path line deps d
         line=$(grep -E "/${m//-/[-_]}\.ko(\.zst)?:" "$moddir/modules.dep" | head -n1)
+        if [ -z "$line" ] && grep -qE "/${m//-/[-_]}\.ko$" "$moddir/modules.builtin" 2>/dev/null; then
+            return              # a kernelbe épített (pl. a 7.0-ban az xhci-pci) — nincs mit betölteni
+        fi
         [ -n "$line" ] || die "kernelmodul nem található: $m"
         path=${line%%:*}
         [ -n "${seen[$path]:-}" ] && return

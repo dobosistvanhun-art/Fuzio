@@ -538,11 +538,15 @@ class Shell(QObject):
         self.panel = view("TopBar.qml", "Fusion Panel", bar)
         self.panel.setGeometry(0, 0, sw, top)
         self.x.setup_panel(int(self.panel.winId()), top, "top")
-        # dokk: lent középen lebeg; a sávot teljes szélességben foglalja (a nagyított ablak sem lóg alá)
+        # dokk: lent középen lebeg. 0.0.89: alapból („auto”) nem foglal helyet — a nagyított / teljes képernyős ablak a
+        # képernyő aljáig ér, a dokk elbújik, ha egy ablak rálóg, és előjön, ha az egér a képernyő aljához ér;
+        # „fixed”: a sávot teljes szélességben foglalja (a nagyított ablak sem lóg alá) — Beállítások → Asztal
+        self.dock_auto = ui.style_props().get("dock", "auto") != "fixed"
+        self._dock_shown_at = 0.0
         self.dockv = view("Dock.qml", "Fusion Dock", bar)
         self.dockv.rootObject().implicitWidthChanged.connect(self._place_dock)
         self._place_dock()
-        self.x.setup_panel(int(self.dockv.winId()), bot, "bottom")
+        self.x.setup_panel(int(self.dockv.winId()), bot, "bottom", reserve=not self.dock_auto)
 
         pop = F.FramelessWindowHint | F.WindowStaysOnTopHint
         # indító: középen, a felső harmadban (Super)
@@ -607,6 +611,60 @@ class Shell(QObject):
         self.panel.show()
         self.dockv.show()
         self.update_dock()
+
+    # --- a dokk automatikus elrejtése (0.0.89) ---
+    def _dock_rect(self):
+        sw, sh = self.x.screen_size()
+        g = self.dockv.geometry()
+        return g.x(), sh - DOCK_HEIGHT, g.width(), DOCK_HEIGHT
+
+    def _dock_covered(self):
+        """igaz, ha az aktuális asztal egy látható (nem kis méretre tett) ablaka belelóg a dokk sávjába"""
+        dx, dy, dw, dh = self._dock_rect()
+        cur = self._desk[0] if self._desk else 0
+        for w in self._windows:
+            if w.get("hidden") or w.get("desktop") not in (cur, -1):
+                continue
+            try:
+                (fx, fy, fw, fh), _e = self.x.frame(w["id"])
+            except Exception:
+                continue
+            if fx < dx + dw and fx + fw > dx and fy < dy + dh and fy + fh > dy:
+                return True
+        return False
+
+    def tick_dock(self):
+        """kb. 5-ször másodpercenként (csak „auto” módban): elrejtés / előhozás"""
+        if not self.dock_auto or not hasattr(self, "dockv"):
+            return
+        try:
+            px, py, _b = self.x.pointer()
+        except Exception:
+            return
+        sw, sh = self.x.screen_size()
+        dx, dy, dw, _dh = self._dock_rect()
+        now = time.monotonic()
+        visible = self.dockv.isVisible()
+        if py >= sh - 2:                                               # az egér a képernyő alján: előjön
+            want = True
+        elif visible and dx - 30 <= px <= dx + dw + 30 and py >= dy - 30:   # amíg az egér rajta / mellette van
+            want = True
+        elif self._overlay or getattr(self, "dockmenu", None) is not None and self.dockmenu.isVisible():
+            want = True
+        elif visible and now - self._dock_shown_at < 1.0:              # előjövés után ne villogjon
+            want = True
+        else:
+            want = not self._dock_covered()
+        if want and not visible:
+            self._dock_shown_at = now
+            self.dockv.show()
+            self.dockv.raise_()
+        elif not want and visible:
+            self.dockv.hide()
+
+    @pyqtProperty(bool, constant=True)
+    def dockAuto(self):
+        return self.dock_auto
 
     def _place_dock(self):
         sw, sh = self.x.screen_size()
@@ -1351,7 +1409,7 @@ def main():
     shell.startup_notes()
     shell.write_state()
     timers = []
-    for ms, fn in ((1000, shell.tick_clock), (500, shell.poll_windows), (2000, shell.tick_devices), (5000, shell.tick_wifi),
+    for ms, fn in ((1000, shell.tick_clock), (500, shell.poll_windows), (200, shell.tick_dock), (2000, shell.tick_devices), (5000, shell.tick_wifi),
                    (2000, shell.dash.tick_fast), (5000, shell.tick_dash), (3000, shell.tick_programs), (5000, shell.tick_screen),
                    (15000, shell.tick_thumbs)):
         t = QTimer(app)

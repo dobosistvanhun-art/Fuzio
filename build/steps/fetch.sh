@@ -96,8 +96,12 @@ step_fetch() {
     [ -r "$root/boot/vmlinuz-$KERNEL_ABI" ] || die "a kernel nem található: boot/vmlinuz-$KERNEL_ABI"
     ok "kész: $(find "$debs" -name '*.deb' | wc -l) csomag, kernel $KERNEL_ABI"
 
-    _fetch_nvidia
-    ok "NVIDIA $NVIDIA_VERSION: $(find "$(nvidia_debs_dir)" -name '*.deb' | wc -l) csomag"
+    if [ "${NVIDIA_ENABLE:-1}" = "1" ]; then
+        _fetch_nvidia
+        ok "NVIDIA $NVIDIA_VERSION: $(find "$(nvidia_debs_dir)" -name '*.deb' | wc -l) csomag"
+    else
+        info "a zárt NVIDIA-driver ki van kapcsolva (NVIDIA_ENABLE=0) — nem töltődik le"
+    fi
 
     fetch_wine_source
     fetch_icu_source

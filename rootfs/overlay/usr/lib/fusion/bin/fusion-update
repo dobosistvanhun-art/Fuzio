@@ -428,7 +428,11 @@ def desktop_expected():
 
 MEASURE_FILE = "/usr/lib/fusion/boot/measure-entries"
 FW_PREFIX = "Fuzio meres - "
-OLD_FW_PREFIXES = ("Fusion meres - ",)     # 0.0.51-ig: induláskor új névvel cserélődnek
+OLD_FW_PREFIXES = ("Fusion meres - ",     # 0.0.51-ig: induláskor új névvel cserélődnek
+                   "Fuzio - NVIDIA 470")   # 0.0.86–0.0.88: a 470-es tartalék; a név nem a FW_PREFIX-szel kezdődött,
+                                           # ezért a frissítő nem látta, és minden indításkor újat írt — 0.0.89: törlődik
+# 0.0.89: már nem létező bejegyzések (a 7.0-s kernelhez nincs 470-es NVIDIA-driver) — a lemezről törlődnek
+RETIRED_ENTRIES = ("fusion-nvidia-470", "fusion-meres-kms-ki")
 
 
 def measure_defs():
@@ -483,7 +487,18 @@ def maintain_entries():
         uki = mine[-1]["name"]
         edir = os.path.join(esp, "loader", "entries")
         missing = [d for d in defs if not os.path.exists(os.path.join(edir, d[0] + ".conf"))]
+        retired = [r for r in RETIRED_ENTRIES if os.path.exists(os.path.join(edir, r + ".conf"))]
         base = uki_cmdline(os.path.join(esp, "EFI", "Linux", uki)) if missing else ""
+    if retired:
+        with Esp(rw=True) as esp:
+            edir = os.path.join(esp, "loader", "entries")
+            for r in retired:
+                try:
+                    os.remove(os.path.join(edir, r + ".conf"))
+                except OSError:
+                    pass
+            fsync_path(edir)
+        say("régi boot-bejegyzés törölve: " + ", ".join(retired))
     if missing:
         with Esp(rw=True) as esp:
             edir = os.path.join(esp, "loader", "entries")

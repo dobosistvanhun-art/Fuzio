@@ -531,7 +531,7 @@ def system_prompt(project):
         "- A végén röviden: mit változtattál (fájlonként), milyen teszt futott, mi maradt ellenőrizetlen.",
     ]
     if is_fusion_repo(project):
-        lines.insert(1, "- Ez a Fúzió saját forrása: a futó rendszer ebből épül (HP ZBook 15 G2, Quadro K1100M, NVIDIA 470, "
+        lines.insert(1, "- Ez a Fúzió saját forrása: a futó rendszer ebből épül (HP ZBook 15 G2, Quadro K1100M, Nouveau, "
                         "X11 + JWM). A változás a gépen csak build és telepítés után él (Beállítások → Rendszerfrissítés, "
                         "vagy `fusion-dev rebuild`); a programok forrásból is futtathatók, öntesztjük: `<program> --selftest`.")
     else:

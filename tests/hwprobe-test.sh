@@ -11,6 +11,11 @@ RUNNER=${SHELL_UNDER_TEST:-sh}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 PASS=0; FAIL=0
+# a profilok: a rendszerkép profiljai + a 0.0.89 óta a képből kivett 470-es profil (a modulparaméter-, újratöltés- és
+# Xorg-útvonal-tesztek ezt használják; a hwprobe működése általános)
+mkdir -p "$TMP/profiles"
+cp "$ROOT"/hardware/profiles/*.profile "$ROOT"/tests/fixtures/profiles-470/*.profile "$TMP/profiles/"
+export FUSION_HW_PROFILES="$TMP/profiles"
 
 # mkpci <sysfs> <slot> <class> <vendor> <device> <boot_vga> <driver|->
 mkpci() {
@@ -121,6 +126,8 @@ k4=$(sed -n "s/^FUSION_PROFILE_SESSION_VK_ICD='\(.*\)'$/\1/p" "$TMP/run-override
 if [ "$nv" = "mesa icd=nouveau_icd.json " ] && [ "$k4" = "nvidia_icd.json" ]; then PASS=$((PASS + 1)); echo "  OK    Vulkan: Nouveau → csak nouveau_icd.json, 470 → csak nvidia_icd.json"
 else FAIL=$((FAIL + 1)); echo "  HIBA  Vulkan-kulcsok: Nouveau '$nv', 470 '$k4'"; fi
 CMDLINE_FILE=""
+# 0.0.89: a rendszerkép profiljaival (470 nélkül) a régi „tartalék: NVIDIA 470” parancssor a Nouveau-ra esik vissza
+FUSION_HW_PROFILES="$ROOT/hardware/profiles" check override-470-kepben "$TMP/zbook-discrete" nvidia-nouveau ok
 # 0.0.86: automatikusan a Nouveau nyer a 470 ellen is (a 470 csak a parancssorral)
 check auto-nouveau "$TMP/zbook-nodriver" nvidia-nouveau ok
 

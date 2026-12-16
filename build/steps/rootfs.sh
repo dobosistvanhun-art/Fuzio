@@ -18,7 +18,8 @@ rootfs_inputs_hash() {
         (cd "$FUSION_ROOT" && find rootfs hardware devices fwr printer desktop programs tools VERSION -type f \
             -not -path '*/__pycache__/*' -not -name '*.pyc' -print0 2>/dev/null | sort -z | xargs -0 sha256sum)
         (cd "$BUILD_DIR" && find config -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum)
-        for d in "$(nvidia_ko_dir)" "$(wine_out_dir)" "$(icu_out_dir)" "$(printer_out_dir)"; do
+        nvidia_disabled || [ ! -d "$(nvidia_ko_dir)" ] || (cd "$(nvidia_ko_dir)" && find . -type f -printf '%P %s %T@\n' | sort)
+        for d in "$(wine_out_dir)" "$(icu_out_dir)" "$(printer_out_dir)"; do
             [ -d "$d" ] && (cd "$d" && find . -type f -printf '%P %s %T@\n' | sort)
         done
     } | sha256sum | cut -c1-64
@@ -71,7 +72,7 @@ step_rootfs() {
     # a rögzített NVIDIA csomagok helyi .deb fájlként (a forráscsomag nem kerül a képbe)
     local -a nvinc=()
     local line n path
-    for line in $NVIDIA_DEBS; do
+    nvidia_disabled || for line in $NVIDIA_DEBS; do
         IFS='|' read -r n path _ <<<"$line"
         [ "$n" = "$NVIDIA_SOURCE_PKG" ] && continue
         [ -r "$(nvidia_debs_dir)/${path##*/}" ] || die "hiányzik: ${path##*/} — előbb: build/fusion-build fetch"
@@ -82,7 +83,8 @@ step_rootfs() {
 
     step "Rendszerkép: Ubuntu 24.04 (noble) minbase + Fúzió csomagok"
     info "tükör: $ROOTFS_MIRROR"
-    FUSION_NVIDIA_KO=$(nvidia_ko_dir)
+    FUSION_NVIDIA_KO=""; nvidia_disabled || FUSION_NVIDIA_KO=$(nvidia_ko_dir)
+    FUSION_BASE_MODULES=$(sed -e 's/#.*//' "$KERNEL_BASE_MODULES_FILE" | tr -s ' \n' ' ')
     FUSION_WINE_BUILD=$(wine_out_dir); FUSION_WINE_ID=$(wine_build_id); FUSION_ICU_BUILD=$(icu_out_dir)
     FUSION_PRINTER_BUILD=$(printer_out_dir); FUSION_PRINTER_ID=$(printer_build_id)
     FUSION_WEBUI_DIR=$(webui_dir)
@@ -90,7 +92,7 @@ step_rootfs() {
     FUSION_FLUIDD_CONFIG=$(printer_src_dir fluidd-config "$FLUIDD_CONFIG_COMMIT")
     FUSION_EXTRA_ROOT="$CACHE_DIR/root"
     [ -d "$FUSION_EXTRA_ROOT/lib/modules/$KERNEL_ABI" ] || die "hiányzik a kicsomagolt kernel — előbb: build/fusion-build fetch"
-    export FUSION_ROOT FUSION_VERSION FUSION_MILESTONE KERNEL_ABI FUSION_NVIDIA_KO NVIDIA_MODULES \
+    export FUSION_ROOT FUSION_VERSION FUSION_MILESTONE KERNEL_ABI FUSION_NVIDIA_KO NVIDIA_MODULES FUSION_BASE_MODULES \
            FUSION_EXTRA_ROOT EXTRA_MODULES FIRMWARE_FILES FUSION_WINE_BUILD FUSION_WINE_ID FUSION_ICU_BUILD \
            FUSION_PRINTER_BUILD FUSION_PRINTER_ID FUSION_WEBUI_DIR WEBUI_ZIPS FUSION_MAINSAIL_CONFIG FUSION_FLUIDD_CONFIG
     mmdebstrap --mode=root --variant=minbase --arch=amd64 \

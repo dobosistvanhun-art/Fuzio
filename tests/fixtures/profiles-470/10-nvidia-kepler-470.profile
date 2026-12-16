@@ -1,3 +1,6 @@
+# 0.0.89 óta NEM része a rendszerképnek (a 7.0-s kernelhez nincs 470-es driver; István döntése 2026-12-16) — itt csak
+# a hwprobe-tesztekhez van (tests/hwprobe-test.sh: modulparaméterek, újratöltés, Xorg-modulútvonal). Visszahozás:
+# build.conf NVIDIA_ENABLE=1, legfeljebb 6.11-es kernel, és ez a fájl vissza a hardware/profiles/ alá.
 # NVIDIA Kepler GPU-k a 470-es legacy driverrel — 0.0.86 óta TARTALÉK: a Nouveau-profil (priority 9) nyer;
 # ez az indítómenü „tartalék: NVIDIA 470” bejegyzésével (fusion.display.profile=nvidia-kepler-470) választható.
 # Új Kepler kártya támogatása: az eszközazonosítót a match.device listához kell adni.

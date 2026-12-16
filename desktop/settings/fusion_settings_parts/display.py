@@ -109,6 +109,7 @@ class DisplayMixin:
         st = style.load()
         return {"accent": st["accent"], "corners": st["corners"], "compositor": st["compositor"],
                 "backend": style.compositor_backend(), "wallpaper": st["wallpaper"], "blur": st["blur"],
+                "dock": st["dock"], "dockModes": [{"id": i, "name": n} for i, n in style.DOCK_MODES],
                 "wallpapers": [{"id": i, "name": n,
                                 "file": ("file://" + os.path.join(style.WALLPAPER_DIR, i + ".jpg")) if i != "sima" else ""}
                                for i, n in style.WALLPAPERS],
@@ -129,6 +130,8 @@ class DisplayMixin:
                 style.save(**{key: bool(value)})
             elif key == "wallpaper":
                 style.save(wallpaper=str(value))
+            elif key == "dock":
+                style.save(dock=str(value))
             else:
                 return f"ismeretlen beállítás: {key}"
         except (OSError, ValueError) as e:

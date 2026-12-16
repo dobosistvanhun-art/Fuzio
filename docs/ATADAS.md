@@ -9,6 +9,22 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.89: kernel 7.0, Wine 12.0-rc2, a dokk automatikusan elbújik
+- ZBook 0.0.88: a frissítés rendben (István); panasz: a dokk teljes képernyőnél is helyet foglal → javítva.
+- **István döntései:** kernelcsere most (7.0.0-44 HWE), **a 470-es NVIDIA-driver nélkül** (csak Nouveau); Wine 12 RC
+  a képbe; sorrend utána: 0.0.90 saját ikonkészlet, 0.0.91 rendszerfigyelő + Hardver-oldal; tesztelés a nagyobb
+  lépések után.
+- `build.conf`: kernel 7.0.0-44 (nincs modules-extra), `NVIDIA_ENABLE=0`, új HDA-kodeknevek, Wine 12.0-rc2;
+  `build/config/kernel-base-modules.list` (új); a modulok a letöltött csomagból (`customize.sh`); a 470-es profil a
+  `tests/fixtures/profiles-470/` alá; a 470-es és a KMS-nélküli boot-bejegyzés törlődik (`fusion-update`
+  `RETIRED_ENTRIES`; javítva a minden indításkor újra létrehozott „Fuzio - NVIDIA 470 tartalek” UEFI-bejegyzés).
+- Dokk: `dock = auto|fixed` (`fusion.style`, `fusion-style set dock`, Beállítások → Asztal), „auto”-ban nem foglal,
+  elbújik, ha ablak lóg rá, az egér a képernyő alján előhozza.
+- Próba (felhőben): modulmásolás a 7.0-s csomagon (1054 modul, 40 MB), a Wine-foltok illeszkednek, dokk Xvfb-ben;
+  hwprobe 44/44, API 79/79, Beállítások önteszt. **Nem próbált:** a teljes build, a Wine 12 fordítása, a ZBook a
+  7.0-val (Nouveau/NVK, órajel, altatás, hang, Wi-Fi, BT, soros portok, LightBurn), QEMU.
+- Ellenőrzés: `docs/W9-kernel-wine-dokk.md`.
+
 ## 2026-12-16 — 0.0.88: arculat István látványterve szerint
 - **István döntései:** a látványterve az irány (0.0.88 arculat, 0.0.89 saját színes ikonkészlet, 0.0.90 rendszerfigyelő
   + Hardver-oldal); alap kiemelőszín az ibolya (`#8b7cf6`). Az architekturális auditot (Claude Doc, 0.0.87) elfogadta.

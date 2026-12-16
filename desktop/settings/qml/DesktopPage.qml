@@ -63,6 +63,15 @@ SettingsPage {
             }
         }
         InfoRow {
+            label: "Dokk"
+            value: p.st.dock === "auto" ? "Nem foglal helyet: elbújik, ha egy ablak rálóg; az egeret a képernyő aljára húzva előjön."
+                                        : "Mindig látszik; a teljes méretre nagyított ablakok fölötte érnek véget."
+            Repeater {
+                model: p.st.dockModes
+                FButton { text: modelData.name; checked: p.st.dock === modelData.id; onClicked: p.setStyle("dock", modelData.id) }
+            }
+        }
+        InfoRow {
             label: "Kompozitor"
             value: p.st.backend === "off" ? "Ezen a grafikus hardveren nem érhető el (firmware framebuffer)"
                    : "Lekerekített ablaksarkok, árnyék, finom áttűnés (picom, " + (p.st.backend === "glx" ? "OpenGL" : "XRender") + ")."

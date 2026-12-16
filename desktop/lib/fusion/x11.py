@@ -55,10 +55,13 @@ class X11:
     def _set_atoms(self, win, prop, atoms):
         win.change_property(self.a[prop], Xatom.ATOM, 32, [self.a[x] for x in atoms])
 
-    def setup_panel(self, xid, height, edge="bottom"):
+    def setup_panel(self, xid, height, edge="bottom", reserve=True):
         """dock típus + a képernyő tetején / alján foglalt (teljes szélességű) sáv — az ablakkezelő nem tesz alá ablakot,
-        a teljes méretre nagyított ablak sem lóg bele"""
+        a teljes méretre nagyított ablak sem lóg bele. reserve=False (0.0.89, a dokk automatikus elrejtése): nincs
+        foglalás — a nagyított ablak a képernyő aljáig ér, a dokk fölötte lebeg / elbújik"""
         w, _h = self.screen_size()
+        if not reserve:
+            height = 0
         win = self.d.create_resource_object("window", xid)
         self._set_atoms(win, "_NET_WM_WINDOW_TYPE", ["_NET_WM_WINDOW_TYPE_DOCK"])
         self._set_atoms(win, "_NET_WM_STATE", ["_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER", "_NET_WM_STATE_ABOVE"])

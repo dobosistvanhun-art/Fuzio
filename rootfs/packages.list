@@ -9,8 +9,8 @@ dbus
 libpam-systemd
 kmod
 
-# kernelmodulok — pontosan a UKI kernelének verziója (build.conf: KERNEL_ABI)
-linux-modules-@KERNEL_ABI@
+# kernelmodulok: 0.0.89 óta nem csomagból, hanem a rootfs/customize.sh másolja a letöltött kernelcsomagból
+# (build/config/kernel-base-modules.list + build.conf EXTRA_MODULES) — a 7.0-s linux-modules ~160 MB lenne
 
 # hálózat: vezetékes és Wi-Fi DHCP (systemd-networkd); Wi-Fi: iwd (jelenlegi megoldás,
 # a NetworkManager/iwd végleges döntése a Fúzió Desktop felületével együtt)

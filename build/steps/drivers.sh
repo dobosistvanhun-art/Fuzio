@@ -8,13 +8,18 @@
 
 nvidia_ko_dir() { printf '%s/drivers/nvidia-%s-%s' "$CACHE_DIR" "$NVIDIA_VERSION" "$KERNEL_ABI"; }
 
-# igaz, ha minden NVIDIA modul megvan a rögzített kernelhez
+# igaz, ha a zárt NVIDIA-driver ki van kapcsolva (0.0.89 óta: NVIDIA_ENABLE=0 — a 7.0-s kernelhez nem fordul)
+nvidia_disabled() { [ "${NVIDIA_ENABLE:-1}" != "1" ]; }
+
+# igaz, ha minden NVIDIA modul megvan a rögzített kernelhez (vagy a driver ki van kapcsolva)
 nvidia_ko_ready() {
+    nvidia_disabled && return 0
     local d m; d=$(nvidia_ko_dir)
     for m in $NVIDIA_MODULES; do [ -r "$d/$m.ko" ] || return 1; done
 }
 
 step_drivers() {
+    if nvidia_disabled; then info "a zárt NVIDIA-driver ki van kapcsolva (build.conf: NVIDIA_ENABLE=0) — nincs mit fordítani"; return 0; fi
     [ "$(id -u)" -eq 0 ] || die "a 'drivers' lépéshez root kell:  sudo build/fusion-build drivers  (vagy: build/fusion-build all)"
     need mmdebstrap chroot modinfo strip
     local owner="${SUDO_USER:-root}" out work src_deb line n path

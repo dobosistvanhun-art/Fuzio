@@ -2,12 +2,11 @@
 # a fusion-update boot-check a lemezen hiányzókat — így egy frissítés után is megjelennek).
 # formátum: azonosító|menücím (systemd-boot)|a parancssorhoz fűzött elemek|UEFI-bejegyzés neve (F9 menü; üres: nincs)
 # A UEFI-név ékezet nélküli: a gépek firmware-menüje nem mindig tud ékezetet megjeleníteni.
-fusion-meres-kms-ki|Fúzió — mérés: KMS nélkül (nvidia-drm.modeset=0)|nvidia-drm.modeset=0|
 fusion-meres-xorg-root|Fúzió — tartalék: Xorg root-joggal|fusion.xorg.root=yes|
 fusion-konzol|Fúzió — szöveges konzol (Desktop nélkül)|fusion.desktop=0|
 fusion-meres-intel|Fúzió — mérés: Intel grafika (BIOS: Hybrid Graphics = Enable)|fusion.display.profile=intel-kms|Fuzio meres - Intel grafika
-# 0.0.86: a Nouveau az alapértelmezett NVIDIA-driver; a 470 tartalék (a „mérés: Nouveau” bejegyzés így az
-# alappal egyezik — a meglévő lemezeken marad, nem árt)
-fusion-nvidia-470|Fúzió — tartalék: NVIDIA 470 (zárt driver)|fusion.display.profile=nvidia-kepler-470|Fuzio - NVIDIA 470 tartalek
+# 0.0.86: a Nouveau az alapértelmezett NVIDIA-driver (a „mérés: Nouveau” bejegyzés így az alappal egyezik). 0.0.89: a
+# 7.0-s kernelhez nincs 470-es driver — a „tartalék: NVIDIA 470” és a „KMS nélkül” bejegyzés megszűnt (a fusion-update
+# a lemezről is törli őket: RETIRED_ENTRIES)
 fusion-meres-nouveau|Fúzió — mérés: Nouveau (nyílt NVIDIA-driver)|fusion.display.profile=nvidia-nouveau|Fuzio meres - Nouveau
 fusion-meres-szoftveres|Fúzió — mérés: Fúzió-felület szoftveres rajzolással (memória)|fusion.ui.render=software|Fuzio meres - szoftveres felulet
