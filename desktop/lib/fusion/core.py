@@ -127,7 +127,8 @@ def _try_impl(cmd, address):
 
 
 def selftest():
-    """{"python": "ok:python", "cpp": "ok:cpp" | "nincs", "qml": "ok" | "hiba:…", "session": "ok:python" | "hiba:…"}"""
+    """{"python": "ok:python", "cpp": "ok:cpp" | "nincs", "qml": "ok" | "hiba:…", "session": "ok:cpp" | "hiba:…",
+        "network": "ok:<Wi-Fi-állapot>" | "nincs" (Python-változat) | "hiba:…"}"""
     res = {}
     bus, address = _private_bus()
     try:
@@ -163,8 +164,15 @@ def selftest():
         bus.terminate()
     # a munkamenet-busz: D-Bus-aktiválással elindul-e (ahogy a Shell használja)
     try:
-        impl, _ms = _ping(_conn(), 10000)
+        conn = _conn()
+        impl, _ms = _ping(conn, 10000)
         res["session"] = "ok:" + impl
+        # 0.0.95: a Network modul (csak a C++-változatban) — a Wi-Fi állapota az iwd-ből
+        try:
+            n = _get_all(conn, "/org/fusionos/Core/Network", "org.fusionos.Core.Network")
+            res["network"] = "ok:" + str(n.get("WifiState", "?"))
+        except Exception:
+            res["network"] = "nincs" if impl == "python" else "hiba:nincs-network"
     except Exception as e:
         res["session"] = "hiba:" + str(e)[:80]
     return res

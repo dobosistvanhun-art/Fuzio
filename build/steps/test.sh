@@ -245,6 +245,10 @@ step_test() {
     if core_ready; then coretmp=$(mktemp -d); tar -C "$coretmp" -xf "$(core_out_dir)/core.tar" ./fusiond-cpp; fi
     python3 "$FUSION_ROOT/tests/fusion-core-test.py" ${coretmp:+--cpp "$coretmp/fusiond-cpp"} >> "$out.unit.log" 2>&1 \
         || { cat "$out.unit.log"; die "fusion-core-test sikertelen"; }
+    if [ -n "$coretmp" ]; then      # 0.0.95: a Network modul hamis iwd-vel (csak a C++-változatban van)
+        python3 "$FUSION_ROOT/tests/fusion-core-network-test.py" --cpp "$coretmp/fusiond-cpp" >> "$out.unit.log" 2>&1 \
+            || { cat "$out.unit.log"; die "fusion-core-network-test sikertelen"; }
+    fi
     [ -n "$coretmp" ] && rm -rf "$coretmp"
     grep '^Eredmény' "$out.unit.log" | sed 's/^/    /'
     FUSION_VARIANT="test" step_build
@@ -315,7 +319,7 @@ step_test() {
             _check "$log" "FUSION-M6: COSMIC library=1/library overview=1/overview keys=2 dock=[1-9]" "programtár (Super+A), áttekintő (Super+W), dokk" || ok_run=0
             _check "$log" "FUSION-M6: STYLE picom=fut mode=xrender include=van" "megjelenés: kompozitor (picom, a VM-profilban XRender), JWM-stílus" || ok_run=0
             _check "$log" "FUSION-M6: ARCULAT wallpaper=ibolya glass=igen dock=auto file=van desktops=4" "arculat: háttérkép, áttetsző panelek (picom fut), négy asztal" || ok_run=0
-            _check "$log" "FUSION-CORE: python=ok:python cpp=ok:cpp qml=ok session=ok:cpp" "Fusion Core: mindkét megvalósítás, a QML-modul, D-Bus-aktiválás" || ok_run=0
+            _check "$log" "FUSION-CORE: python=ok:python cpp=ok:cpp qml=ok session=ok:cpp network=ok:[a-z]*" "Fusion Core: mindkét megvalósítás, a QML-modul, D-Bus-aktiválás, a Network modul" || ok_run=0
             _check "$log" "FUSION-M6: NOTIFY rc=0 last=Fúzió önteszt toasts=[1-9]" "értesítés a D-Buson (org.freedesktop.Notifications) → buborék" || ok_run=0
             _check "$log" "FUSION-FILES: RESULT ok" "Fájlkezelő: másolás, mozgatás, törlés, archívumok, keresés, összehasonlítás" || ok_run=0
             _check "$log" "FUSION-M6: FILES window=1" "Fájlkezelő ablak" || ok_run=0

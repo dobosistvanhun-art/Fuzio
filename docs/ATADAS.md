@@ -9,6 +9,14 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.95: Fusion Core — Network modul (C++)
+- ZBook-mérés a 0.0.94-gyel: ébresztés 52/52 /perc (előtte 240/299), C++: PSS 3,3 MB, 10 ms CPU / perc, indulás 34 ms.
+- Kész: `desktop/core/cpp/network.{h,cpp}` (iwd-jelzések, SignalLevelAgent, rtnetlink), a szerződés és a leírás, a
+  D-Bus-szabály (`/usr/share/dbus-1/system.d/fusion-core.conf`), a Shell Wi-Fi-je a Core jelzéseiből (az 5 mp-es
+  lekérdezés csak tartalék), `tests/fusion-core-network-test.py` (hamis iwd, 7/7), önteszt `network=ok:…`.
+- **Nem próbált:** a valódi iwd a ZBookon (ügynök, jelerősség, bontás / visszakapcsolás), QEMU.
+- Következő a sorrendben: Devices (udev; a Shell 2 mp-es eszköz-lekérdezése).
+
 ## 2026-12-16 — 0.0.94: Core-döntés (C++), kevesebb ébresztés
 - ZBook-mérés (0.0.93, `fusion core bench`): indulás python 244 / cpp 35 ms, PSS 14,7 / 4,5 MB, CPU 50 / 30 ms/perc,
   Refresh 2,0 / 0,8 ms, ébresztés 240 / 299 /perc; akku ki-be: az irányítópult azonnal vált. 0 uevent 30 mp alatt →

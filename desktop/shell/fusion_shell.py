@@ -177,6 +177,7 @@ class Shell(QObject):
         self._findex, self._findex_at, self._findex_busy = [], 0.0, False    # fájlkereső (0.0.55)
         self._clock = {"time": "", "date": "", "year": 0, "month": 0, "day": 0}
         self._wifi = {"state": "?", "ssid": "", "ok": False}
+        self._core_net = False          # 0.0.95: a Wi-Fi a Fusion Core jelzéseiből (start_core_net)
         self._devices = []           # [{"role","name","dev","present"}]
         self._media = []             # [{"name","path"}]
         self._notes = []             # értesítésközpont (legújabb elöl)
@@ -1242,6 +1243,9 @@ class Shell(QObject):
             self.clockChanged.emit()
 
     def tick_wifi(self):
+        """tartalék (0.0.95): csak ha a Fusion Core Network modulja nem érhető el — 5 mp-enként az iwd-t kérdezi"""
+        if self._core_net:
+            return
         st = fusion_net.state()
         w = {"ok": st.get("ok", False), "state": st.get("state", ""), "ssid": st.get("ssid", ""),
              "device": st.get("device", ""), "ip": st.get("ip", ""), "level": 0}
@@ -1250,6 +1254,67 @@ class Shell(QObject):
                 if n["connected"]:
                     w["level"] = n["level"]
                     break
+        self.apply_wifi(w)
+
+    # --- Fusion Core, Network modul (0.0.95): a Wi-Fi állapota jelzésből, lekérdezés nélkül ---
+    CORE_NET_STATE = {"off": "kikapcsolva", "none": "nincs eszköz", "unavailable": "nincs"}
+
+    def start_core_net(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusServiceWatcher
+        self._core_net = False
+        self._core_props = {}
+        bus = QDBusConnection.sessionBus()
+        if not bus.isConnected():
+            return
+        bus.connect("org.fusionos.Core", "/org/fusionos/Core/Network", "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged", self._core_net_changed)
+        self._core_watch = QDBusServiceWatcher("org.fusionos.Core", bus,
+                                               QDBusServiceWatcher.WatchModeFlag.WatchForOwnerChange, self)
+        self._core_watch.serviceOwnerChanged.connect(lambda name, old, new: self._core_net_load() if new
+                                                     else self._core_net_lost())
+        self._core_net_load()
+
+    def _core_net_load(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusMessage, QDBusPendingCallWatcher
+        m = QDBusMessage.createMethodCall("org.fusionos.Core", "/org/fusionos/Core/Network",
+                                          "org.freedesktop.DBus.Properties", "GetAll")
+        m.setArguments(["org.fusionos.Core.Network"])
+        self._core_pending = QDBusPendingCallWatcher(QDBusConnection.sessionBus().asyncCall(m, 10000), self)
+
+        def done(w):
+            from PyQt6.QtDBus import QDBusPendingReply
+            r = QDBusPendingReply(w)
+            if r.isError() or not isinstance(r.value(), dict):
+                self._core_net_lost()          # a Python-változatban nincs Network modul → marad a lekérdezés
+                return
+            self._core_props = dict(r.value())
+            self._core_net = True
+            print("fusion-shell: Wi-Fi: a Fusion Core jelzéseiből (nincs 5 mp-es lekérdezés)", flush=True)
+            self._core_net_apply()
+        self._core_pending.finished.connect(done)
+
+    def _core_net_lost(self):
+        if self._core_net:
+            print("fusion-shell: Wi-Fi: a Fusion Core nem érhető el — 5 mp-es lekérdezés", flush=True)
+        self._core_net = False
+
+    @pyqtSlot("QDBusMessage")
+    def _core_net_changed(self, msg):
+        args = msg.arguments()
+        if len(args) < 2 or args[0] != "org.fusionos.Core.Network" or not self._core_net:
+            return
+        self._core_props.update(dict(args[1]))
+        self._core_net_apply()
+
+    def _core_net_apply(self):
+        p = self._core_props
+        state = p.get("WifiState", "")
+        w = {"ok": bool(p.get("Available")), "state": self.CORE_NET_STATE.get(state, state), "ssid": p.get("Ssid", ""),
+             "device": p.get("WifiDevice", ""), "ip": p.get("WifiIp", ""),
+             "level": max(0, int(p.get("SignalLevel", -1))) if state == "connected" else 0}
+        self.apply_wifi(w)
+
+    def apply_wifi(self, w):
         old = self._wifi
         now = time.monotonic()
         if w != old:
@@ -1271,6 +1336,8 @@ class Shell(QObject):
                         self.local_note("wifi", "Wi-Fi: kapcsolódva", w["ssid"] + (f"  ({w['ip']})" if w["ip"] else ""))
                 elif old.get("state") == "connected":
                     self._wifi_lost = {"t": now, "ssid": old.get("ssid", ""), "notified": False}
+                    # jelzésből működve nincs 5 mp-es ütem: a türelmi idő végén magától újranéz (0.0.95)
+                    QTimer.singleShot(int(WIFI_DROP_GRACE * 1000) + 200, lambda: self.apply_wifi(dict(self._wifi)))
         lost = getattr(self, "_wifi_lost", None)
         if lost and not lost["notified"] and w["state"] != "connected" and now - lost["t"] >= WIFI_DROP_GRACE:
             lost["notified"] = True
@@ -1406,6 +1473,7 @@ def main():
         pass
 
     shell.tick_clock(); shell.poll_windows(); shell.tick_devices(); shell.tick_screen(); shell.tick_wifi(); shell.start_sound()
+    shell.start_core_net()
     shell.startup_notes()
     shell.write_state()
     timers = []

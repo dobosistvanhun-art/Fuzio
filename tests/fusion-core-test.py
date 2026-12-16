@@ -83,7 +83,8 @@ def run_impl(label, cmd, env, address):
         res["power"] = get_all(conn, "/org/fusionos/Core/Power", "org.fusionos.Core.Power")
         res["hw"] = get_all(conn, "/org/fusionos/Core/Hardware", "org.fusionos.Core.Hardware")
         check(f"{label}: Ping és Implementation", ping == res["core"]["Implementation"] and res["core"]["ApiVersion"] == 1
-              and res["core"]["Modules"] == ["Hardware", "Power"], (ping, res["core"]))
+              and {"Hardware", "Power"} <= set(res["core"]["Modules"])
+              and (label != "python" or list(res["core"]["Modules"]) == ["Hardware", "Power"]), (ping, res["core"]))
         pw = res["power"]
         check(f"{label}: Power (81 %, merül, 4 ó, 80 %)", pw["HasBattery"] and not pw["OnAc"] and pw["Percent"] == 81
               and pw["State"] == "discharging" and pw["Minutes"] == 240 and pw["Health"] == 80, pw)

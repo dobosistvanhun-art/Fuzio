@@ -15,7 +15,7 @@
     <property name="ApiVersion" type="u" access="read"/>
     <!-- "python" vagy "cpp" -->
     <property name="Implementation" type="s" access="read"/>
-    <!-- a szolgáltatás által kiszolgált modulok, pl. ["Hardware", "Power"] -->
+    <!-- a szolgáltatás által kiszolgált modulok, pl. ["Hardware", "Network", "Power"] (a Python-változat: Hardware, Power) -->
     <property name="Modules" type="as" access="read"/>
     <!-- él-e; a válasz a megvalósítás neve (mérésekhez: oda-vissza késés) -->
     <method name="Ping">
@@ -41,6 +41,30 @@
     <property name="Summary" type="s" access="read"/>
     <!-- azonnali újraolvasás (a változás a PropertiesChanged jelzéssel jön) -->
     <method name="Refresh"/>
+  </interface>
+
+  <!-- /org/fusionos/Core/Network — hálózat (0.0.95; csak a C++-megvalósításban). Forrás: az iwd jelzései (Wi-Fi),
+       az iwd jelerősség-ügynöke, a kernel rtnetlink-jelzései (címek, vezetékes csatolók) — lekérdezés nélkül -->
+  <interface name="org.fusionos.Core.Network">
+    <!-- elérhető-e a Wi-Fi szolgáltatás (iwd) -->
+    <property name="Available" type="b" access="read"/>
+    <!-- a Wi-Fi-csatoló neve (pl. "wlan0"); "": nincs -->
+    <property name="WifiDevice" type="s" access="read"/>
+    <!-- be van-e kapcsolva a Wi-Fi rádió -->
+    <property name="WifiPowered" type="b" access="read"/>
+    <!-- az iwd állapota: "connected", "connecting", "disconnected", "roaming", "disconnecting";
+         sajátok: "off" (kikapcsolt rádió), "none" (nincs Wi-Fi-eszköz), "unavailable" (az iwd nem érhető el) -->
+    <property name="WifiState" type="s" access="read"/>
+    <!-- a kapcsolt hálózat neve; "": nincs kapcsolat -->
+    <property name="Ssid" type="s" access="read"/>
+    <!-- jelerősség 0–4 oszlop (-60 / -67 / -74 / -82 dBm küszöbök); -1: nincs kapcsolat / ismeretlen -->
+    <property name="SignalLevel" type="i" access="read"/>
+    <!-- a Wi-Fi IPv4-címe előtaggal, pl. "192.168.1.23/24"; "": nincs -->
+    <property name="WifiIp" type="s" access="read"/>
+    <!-- vezetékes csatolók: (név, állapot "up"/"down"/…, IPv4-cím vagy "") -->
+    <property name="Wired" type="a(sss)" access="read"/>
+    <!-- van-e címmel rendelkező, működő kapcsolat (Wi-Fi vagy vezetékes) -->
+    <property name="Online" type="b" access="read"/>
   </interface>
 
   <!-- /org/fusionos/Core/Hardware — a gép hardvere és hőmérői -->

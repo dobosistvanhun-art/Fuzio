@@ -80,13 +80,37 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
   processzoridő 30 / 50 ms/perc, Refresh 0,8 / 2,0 ms (C++ / Python).
 - **A modulok sorrendje jóváhagyva:** Power, Hardware (kész) → Network → Devices → Storage → Graphics → Process.
 
+## org.fusionos.Core.Network (0.0.95, csak a C++-megvalósításban)
+
+Forrás: az iwd jelzései a rendszerbuszon (ObjectManager `InterfacesAdded` / `InterfacesRemoved`, `PropertiesChanged`),
+a jelerősséghez az iwd **SignalLevelAgent**-je (a fusiond `/org/fusionos/Core/SignalAgent` útján, küszöbök: -60 / -67 /
+-74 / -82 dBm — ugyanazok, mint a `fusion_net.level`), a címekhez és a vezetékes csatolókhoz a kernel
+**rtnetlink**-jelzései (`RTMGRP_LINK`, `RTMGRP_IPV4_IFADDR`) + `getifaddrs()`. Lekérdező időzítő nincs; ha az iwd nem
+engedi az ügynököt, tartalékként 30 mp-enként a jelerősség (`GetOrderedNetworks`). D-Bus-szabály az ügynökhöz:
+`/usr/share/dbus-1/system.d/fusion-core.conf`.
+
+| tag | típus | |
+|---|---|---|
+| `Available` | `b` | elérhető-e az iwd |
+| `WifiDevice` | `s` | a Wi-Fi-csatoló, pl. `wlan0` |
+| `WifiPowered` | `b` | be van-e kapcsolva a rádió |
+| `WifiState` | `s` | az iwd állapota (`connected`, `connecting`, `disconnected`, `roaming`, `disconnecting`), illetve `off` (kikapcsolt rádió), `none` (nincs Wi-Fi-eszköz), `unavailable` (nincs iwd) |
+| `Ssid` | `s` | a kapcsolt hálózat neve |
+| `SignalLevel` | `i` | 0–4 oszlop, `-1`: nincs kapcsolat |
+| `WifiIp` | `s` | IPv4-cím előtaggal, pl. `192.168.1.23/24` |
+| `Wired` | `a(sss)` | vezetékes csatolók: (név, állapot, IPv4-cím) |
+| `Online` | `b` | van-e címmel rendelkező működő kapcsolat |
+
+Kliens: a Shell (felső sáv, Wi-Fi-értesítések) 0.0.95 óta ebből frissül; ha a Core vagy a modul nem érhető el (pl. a
+Python-változat fut), visszaáll az 5 mp-es lekérdezésre.
+
 ## A modulok
 
 | modul | mit cserél le | forrás (esemény) | állapot |
 |---|---|---|---|
 | **Power** | a Shell 2 mp-es akku-lekérdezése | uevent | **0.0.93: kész (A, B)** |
 | **Hardware** | a hőfok-lekérdezés, a `fusion hwinfo` | hwmon (5 mp, változáskor jelez) | **0.0.93: kész (A, B)** |
-| Network | a Shell 5 mp-es `busctl`-hívásai (Wi-Fi) | iwd D-Bus-jelzései | terv |
+| **Network** | a Shell 5 mp-es `busctl`-hívásai (Wi-Fi) | iwd D-Bus-jelzései, SignalLevelAgent, rtnetlink | **0.0.95: kész (C++)** |
 | Devices | a 2 mp-es eszköz-lekérdezés (lézer, nyomtató, COM) | udev | terv |
 | Storage | a kötetek (pendrive, SD) | udev + mount-figyelés | terv |
 | Graphics | a kijelzőprofil, GPU-órajel | a Hardware Layer állapotfájlja | terv |

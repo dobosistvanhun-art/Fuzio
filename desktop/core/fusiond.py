@@ -156,7 +156,8 @@ class Core:
                       "org.fusionos.Core.Hardware": BASE + "/Hardware"}
         info = _xml()
         for iface in info.interfaces:
-            conn.register_object(self.paths[iface.name], iface, self._call, self._get, None)
+            if iface.name in self.paths:        # a Python-változat csak a Power és a Hardware modult szolgálja ki
+                conn.register_object(self.paths[iface.name], iface, self._call, self._get, None)
 
     # --- D-Bus ---
     def _get(self, conn, sender, path, iface, prop):
