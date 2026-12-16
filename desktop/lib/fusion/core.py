@@ -3,6 +3,7 @@ A szerződés: docs/api/core.md, desktop/core/dbus/org.fusionos.Core.xml. A mér
 
     status()          {"running", "implementation", "version", "api", "modules", "pingMs", "selected", "cppAvailable"}
     use(impl)         "cpp" (alap, 0.0.94) / "python" → ~/.config/fusion/core-impl, és a szolgáltatás újraindul
+    volumes()         a kötetek a Storage modulból (0.0.97), vagy None
     selftest()        mindkét megvalósítás saját buszon + a Fusion.Core QML-modul + a munkamenet-busz (aktiválás)
 """
 import os
@@ -62,6 +63,23 @@ def _get_all(conn, path, iface):
     _, GLib = _gio()
     return conn.call_sync("org.fusionos.Core", path, "org.freedesktop.DBus.Properties", "GetAll",
                           GLib.Variant("(s)", (iface,)), GLib.VariantType("(a{sv})"), 0, 5000, None).unpack()[0]
+
+
+VOLUME_KEYS = ("device", "name", "fstype", "mountpoint", "kind", "size", "free", "readonly")
+
+
+def volumes(timeout_ms=3000):
+    """a kötetek a Core Storage moduljából (0.0.97): [{"device", "name", "fstype", "mountpoint", "kind", "size",
+    "free", "readonly"}], vagy None, ha a Core / a modul nem érhető el (pl. a Python-változat fut)"""
+    try:
+        _, GLib = _gio()
+        conn = _conn()
+        r = conn.call_sync("org.fusionos.Core", "/org/fusionos/Core/Storage", "org.freedesktop.DBus.Properties", "Get",
+                           GLib.Variant("(ss)", ("org.fusionos.Core.Storage", "Volumes")), GLib.VariantType("(v)"), 0,
+                           timeout_ms, None).unpack()[0]
+        return [dict(zip(VOLUME_KEYS, v)) for v in r]
+    except Exception:
+        return None
 
 
 def status():
@@ -129,7 +147,8 @@ def _try_impl(cmd, address):
 def selftest():
     """{"python": "ok:python", "cpp": "ok:cpp" | "nincs", "qml": "ok" | "hiba:…", "session": "ok:cpp" | "hiba:…",
         "network": "ok:<Wi-Fi-állapot>" | "nincs" (Python-változat) | "hiba:…",
-        "devices": "ok:<szerepek száma>" | "nincs" (Python-változat) | "hiba:…"}"""
+        "devices": "ok:<szerepek száma>" | "nincs" (Python-változat) | "hiba:…",
+        "storage": "ok:<kötetek száma>" | "nincs" (Python-változat) | "hiba:…"}"""
     res = {}
     bus, address = _private_bus()
     try:
@@ -180,6 +199,12 @@ def selftest():
             res["devices"] = "ok:%d" % len(d.get("Roles", []))
         except Exception:
             res["devices"] = "nincs" if impl == "python" else "hiba:nincs-devices"
+        # 0.0.97: a Storage modul — a kötetek száma (a képben legalább a DATA)
+        try:
+            st = _get_all(conn, "/org/fusionos/Core/Storage", "org.fusionos.Core.Storage")
+            res["storage"] = "ok:%d" % len(st.get("Volumes", []))
+        except Exception:
+            res["storage"] = "nincs" if impl == "python" else "hiba:nincs-storage"
     except Exception as e:
         res["session"] = "hiba:" + str(e)[:80]
     return res

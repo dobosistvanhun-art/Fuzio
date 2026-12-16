@@ -48,7 +48,7 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
 | `Version` | `s` | a Fúzió változata, pl. `0.0.93` |
 | `ApiVersion` | `u` | a szerződés változata (1) |
 | `Implementation` | `s` | `python` vagy `cpp` |
-| `Modules` | `as` | a kiszolgált modulok: `["Devices", "Hardware", "Network", "Power"]` (C++), `["Hardware", "Power"]` (Python) |
+| `Modules` | `as` | a kiszolgált modulok: `["Devices", "Hardware", "Network", "Power", "Storage"]` (C++), `["Hardware", "Power"]` (Python) |
 | `Ping() → s` | metódus | él-e; a válasz a megvalósítás neve (méréshez: oda-vissza késés) |
 
 ## org.fusionos.Core.Power
@@ -121,6 +121,25 @@ Kliens: a Shell (csatlakoztatás / leválasztás értesítései, az irányítóp
 állapota (`/proc/acpi/button/lid`) továbbra is 2 mp-enként (felhasználói jogon nincs rá jelzés). Ha a Core vagy a modul
 nem érhető el, a 2 mp-es lekérdezés marad.
 
+## org.fusionos.Core.Storage (0.0.97, csak a C++-megvalósításban)
+
+Forrás: a lemezek és partíciók a `/sys/block` alól (méret, cserélhető, csak olvasható), a címke, a fájlrendszer, a
+GPT-név és a busz a udev adatbázisából (`/run/udev/data/b<major>:<minor>`: `ID_FS_LABEL_ENC`, `ID_FS_TYPE`,
+`ID_PART_ENTRY_NAME`, `ID_BUS`), a csatolási pontok a `/proc/self/mounts`-ból, a szabad hely `statvfs`-sel.
+Események: a udev **feldolgozott** jelzései (netlink, 2. csoport — ekkorra a udev-adatbázis már kész) a `block`
+alrendszerre, a csatolások változása (POLLPRI); 300 ms-os összevonás; a szabad hely percenként (jelzés csak
+változáskor). Kimarad: a boot-lemez és a `FUSION_*` partíciók (a `FUSION_DATA` kivétel: `kind = "data"`, név `DATA`),
+hurok-, ram-, zram- és dm-eszközök, a fájlrendszer nélküliek, a swap, a LUKS, az LVM, a squashfs / erofs.
+Tesztelhetőség: `FUSION_CORE_SYSFS`, `FUSION_CORE_UDEV`, `FUSION_CORE_RUN`, `FUSION_CORE_MOUNTS`.
+
+| tag | típus | |
+|---|---|---|
+| `Volumes` | `a(sssssttb)` | (eszköz, név, fájlrendszer, csatolási pont vagy `""`, fajta `data` / `removable` / `internal`, méret bájt, szabad hely bájt — csatolatlannál 0, csak olvasható-e) |
+| `Refresh()` | metódus | azonnali újraolvasás |
+
+Kliensek: a Fájlok „Ez a gép” listája (0.0.97 óta ebből, és pendrive be / ki, csatolás után magától frissül; a
+Core nélkül az `lsblk` marad), `fusion.core.volumes()`.
+
 ## A modulok
 
 | modul | mit cserél le | forrás (esemény) | állapot |
@@ -129,7 +148,7 @@ nem érhető el, a 2 mp-es lekérdezés marad.
 | **Hardware** | a hőfok-lekérdezés, a `fusion hwinfo` | hwmon (5 mp, változáskor jelez) | **0.0.93: kész (A, B)** |
 | **Network** | a Shell 5 mp-es `busctl`-hívásai (Wi-Fi) | iwd D-Bus-jelzései, SignalLevelAgent, rtnetlink | **0.0.95: kész (C++)** |
 | **Devices** | a Shell 2 mp-es eszköz- és meghajtó-lekérdezése (lézer, nyomtató, pendrive) | inotify (`/dev/fusion`), a csatolások POLLPRI-jelzése | **0.0.96: kész (C++)** |
-| Storage | a kötetek (pendrive, SD) | udev + mount-figyelés | terv |
+| **Storage** | a Fájlok `lsblk`-hívása (kötetek, pendrive, SD, DATA) | a udev feldolgozott jelzései, a csatolások POLLPRI-jelzése | **0.0.97: kész (C++)** |
 | Graphics | a kijelzőprofil, GPU-órajel | a Hardware Layer állapotfájlja | terv |
 | Process | a Feladatkezelő listái | /proc (ritkán) | terv |
 

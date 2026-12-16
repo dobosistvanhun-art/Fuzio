@@ -20,9 +20,11 @@
 #include <QSocketNotifier>
 #include <QTimer>
 #include <QVariantMap>
+#include <functional>
 #include <cmath>
 #include "network.h"
 #include "devices.h"
+#include "storage.h"
 #include <csignal>
 #include <linux/netlink.h>
 #include <sys/socket.h>
@@ -56,6 +58,7 @@ static const QString IF_POWER = QStringLiteral("org.fusionos.Core.Power");
 static const QString IF_HW = QStringLiteral("org.fusionos.Core.Hardware");
 static const QString IF_NET = QStringLiteral("org.fusionos.Core.Network");
 static const QString IF_DEV = QStringLiteral("org.fusionos.Core.Devices");
+static const QString IF_STO = QStringLiteral("org.fusionos.Core.Storage");
 static const QString IF_PROPS = QStringLiteral("org.freedesktop.DBus.Properties");
 
 // a tesztekhez: hamis /sys (FUSION_CORE_SYSFS=/tmp/x/sys) — a Python-változat ugyanezt érti
@@ -204,10 +207,11 @@ class Core : public QDBusVirtualObject {
 public:
     QMap<QString, QVariantMap> props;
     QString xml;
+    std::function<void()> storageRefresh;      // a Storage.Refresh metódus (0.0.97)
 
     Core() {
         props[IF_CORE] = {{"Version", fusionVersion()}, {"ApiVersion", 1u}, {"Implementation", "cpp"},
-                          {"Modules", QStringList{"Devices", "Hardware", "Network", "Power"}}};
+                          {"Modules", QStringList{"Devices", "Hardware", "Network", "Power", "Storage"}}};
         props[IF_POWER] = readPower();
         props[IF_HW] = readTemps();
         // a szerződés: a program mellett (dbus/…, a képben is így van), különben a rögzített helyen
@@ -226,11 +230,12 @@ public:
         if (path == BASE + "/Hardware") return IF_HW;
         if (path == BASE + "/Network") return IF_NET;
         if (path == BASE + "/Devices") return IF_DEV;
+        if (path == BASE + "/Storage") return IF_STO;
         return {};
     }
     static QString pathForIface(const QString &iface) {
         return iface == IF_CORE ? BASE : iface == IF_POWER ? BASE + "/Power" : iface == IF_NET ? BASE + "/Network"
-             : iface == IF_DEV ? BASE + "/Devices" : BASE + "/Hardware";
+             : iface == IF_DEV ? BASE + "/Devices" : iface == IF_STO ? BASE + "/Storage" : BASE + "/Hardware";
     }
 
     // csak az adott úthoz tartozó felület (a teljes XML-ből kivágva) + a gyerek-csomópontok
@@ -242,7 +247,7 @@ public:
             int j = xml.indexOf("</interface>", i);
             if (i >= 0 && j > i) out = xml.mid(i, j - i + 12);
         }
-        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/><node name=\"Devices\"/>";
+        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/><node name=\"Devices\"/><node name=\"Storage\"/>";
         if (path == "/org/fusionos") out += "<node name=\"Core\"/>";
         if (path == "/org") out += "<node name=\"fusionos\"/>";
         return out;
@@ -272,6 +277,9 @@ public:
         } else if (msg.interface() == iface || msg.interface().isEmpty()) {
             if (msg.member() == "Ping" && iface == IF_CORE) {
                 reply = msg.createReply(QStringLiteral("cpp"));
+            } else if (msg.member() == "Refresh" && iface == IF_STO && storageRefresh) {
+                storageRefresh();
+                reply = msg.createReply();
             } else if (msg.member() == "Refresh" && iface == IF_POWER) {
                 update(IF_POWER, readPower(), conn);
                 reply = msg.createReply();
@@ -305,6 +313,7 @@ public:
             else if (it.key() == "Wired") same = o.value<LinkList>() == it.value().value<LinkList>();
             else if (it.key() == "Roles") same = o.value<RoleList>() == it.value().value<RoleList>();
             else if (it.key() == "Media") same = o.value<MountList>() == it.value().value<MountList>();
+            else if (it.key() == "Volumes") same = o.value<VolumeList>() == it.value().value<VolumeList>();
             else same = o == it.value();
             if (!same) { old[it.key()] = it.value(); changed.insert(it.key(), QVariant::fromValue(wrap(it.value()))); }
         }
@@ -340,6 +349,12 @@ int main(int argc, char **argv) {
     Devices::registerTypes();
     Devices devices([&](const QVariantMap &p) { core.update(IF_DEV, p, bus); });
     if (!core.props.contains(IF_DEV)) core.props[IF_DEV] = devices.current();
+
+    // Storage (0.0.97): kötetek — a udev feldolgozott jelzései, a csatolások jelzése, a szabad hely percenként
+    Storage::registerTypes();
+    Storage storage([&](const QVariantMap &p) { core.update(IF_STO, p, bus); });
+    if (!core.props.contains(IF_STO)) core.props[IF_STO] = storage.current();
+    core.storageRefresh = [&]() { storage.refresh(); };
 
     // uevent: power_supply → azonnali újraolvasás
     int fd = ::socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);

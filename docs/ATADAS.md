@@ -9,6 +9,15 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.97: Fusion Core — Storage modul (C++)
+- ZBook a 0.0.96-tal: **minden működik** (István, 18:24; előtte egy átmeneti Ubuntu-hiba: a python3.12 biztonsági
+  frissítés közzététele közben 404 a security.ubuntu.com-on — később magától rendben lett).
+- Kész: `desktop/core/cpp/storage.{h,cpp}` (/sys/block + udev-adatbázis + csatolások; a udev feldolgozott jelzései,
+  POLLPRI), szerződés + leírás, `fusion.core.volumes()`, a Fájlok „Ez a gép” listája a Core-ból (magától frissül),
+  teszt 7/7, önteszt `storage=ok:…`. `docs/W14-core-storage.md`.
+- **Nem próbált:** a valódi udev-jelzések és lemezek a ZBookon, QEMU.
+- Következő a sorrendben: Graphics.
+
 ## 2026-12-16 — 0.0.96: Fusion Core — Devices modul (C++), a gép Wi-Fi-gombja
 - István: a 0.0.95 rendben; a Wi-Fi fizikai gombja nem reagál → a 7.0-s képből hiányzó laptop-gombmodulok
   (`wireless-hotkey`, `hp-wmi` + más gyártók) az `EXTRA_MODULES`-ben; kikapcsoláskor „Wi-Fi kikapcsolva” értesítés.

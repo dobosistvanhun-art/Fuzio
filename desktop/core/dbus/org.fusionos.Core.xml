@@ -77,6 +77,18 @@
     <property name="Media" type="a(ss)" access="read"/>
   </interface>
 
+  <!-- /org/fusionos/Core/Storage — kötetek (0.0.97; csak a C++-megvalósításban). Forrás: /sys/block, a udev
+       adatbázisa (címke, fájlrendszer), a csatolások; események: a udev feldolgozott jelzései (block), a csatolások
+       változása; a szabad hely percenként. A Fúzió saját partíciói (FUSION_A/B, ESP) nem szerepelnek, a DATA igen -->
+  <interface name="org.fusionos.Core.Storage">
+    <!-- (eszköz pl. "/dev/sdb1", név (címke / GPT-név / eszköznév; a DATA-é "DATA"), fájlrendszer, csatolási pont
+         vagy "", fajta "data" | "removable" | "internal", méret bájt, szabad hely bájt (csatolatlannál 0),
+         csak olvasható-e) -->
+    <property name="Volumes" type="a(sssssttb)" access="read"/>
+    <!-- azonnali újraolvasás (a változás a PropertiesChanged jelzéssel jön) -->
+    <method name="Refresh"/>
+  </interface>
+
   <!-- /org/fusionos/Core/Hardware — a gép hardvere és hőmérői -->
   <interface name="org.fusionos.Core.Hardware">
     <!-- a processzor legmagasabb hőmérséklete, °C; -1: nincs mérő -->

@@ -21,9 +21,11 @@ import zipfile
 from PyQt6.QtCore import (QAbstractListModel, QByteArray, QFileSystemWatcher, QMimeData, QModelIndex,
                           QObject, Qt, QTimer, QUrl, pyqtProperty, pyqtSignal, pyqtSlot)
 from PyQt6.QtGui import QGuiApplication
+from PyQt6 import QtDBus  # noqa: F401  (a pyqtSlot("QDBusMessage") típusához: a Core Storage jelzése, 0.0.97)
 
 import fusion_ui as ui
 import fusion
+import fusion.core  # noqa: E402  (a Core Storage modulja, 0.0.97)
 import fusion_trash as trashlib
 import fusion_apps  # noqa: F401  (a Programkezelő moduljának útvonala)
 try:
@@ -1134,6 +1136,18 @@ def volumes():
     if os.path.isdir("/data"):
         out.append({"name": "Adatok (Fúzió DATA)", "path": "/data", "icon": "drive", "dev": "", "info": "/data", "mounted": True, "media": False})
     out.append({"name": "Rendszer", "path": "/", "icon": "drive", "dev": "", "info": "/ (csak olvasható alap)", "mounted": True, "media": False})
+    core_vols = fusion.core.volumes()     # 0.0.97: a Fusion Core Storage modulja; nélküle (Python-változat) az lsblk
+    if core_vols is not None:
+        for v in core_vols:
+            if v["kind"] == "data":
+                continue                      # a DATA fent, „Adatok (Fúzió DATA)” néven
+            mp, usb = v["mountpoint"], v["kind"] == "removable"
+            out.append({"name": v["name"], "path": mp, "icon": "drive-usb" if usb else "drive", "dev": v["device"],
+                        "mounted": bool(mp), "media": usb or mp.startswith(fusion.MEDIA + "/"),
+                        "info": f"{v['device']} · {v['fstype']} · {ui.human_size(int(v['size']))}"
+                                + (f" · szabad: {ui.human_size(int(v['free']))}" if mp else "")})
+        _volumes_tail(out)
+        return out
     rc, js = ui.run(["lsblk", "-J", "-b", "-o", "NAME,PATH,LABEL,FSTYPE,SIZE,MOUNTPOINTS,RM,TRAN,PARTLABEL,TYPE,PKNAME"], timeout=5)
     try:
         devs = json.loads(js).get("blockdevices", []) if rc == 0 else []
@@ -1163,6 +1177,12 @@ def volumes():
                         "dev": n.get("path", ""), "mounted": bool(mps), "media": usb or bool(mps and mps[0].startswith(fusion.MEDIA + "/")),
                         "info": f"{n.get('path', '')} · {n.get('fstype', '')} · {ui.human_size(int(n.get('size') or 0))}"})
     walk(devs)
+    _volumes_tail(out)
+    return out
+
+
+def _volumes_tail(out):
+    """a Lomtár és a Google Drive a helyek közé (a kötetek forrásától függetlenül)"""
     # Lomtár
     try:
         os.makedirs(os.path.join(trashlib.HOME_TRASH, "files"), exist_ok=True)
@@ -1181,7 +1201,6 @@ def volumes():
                            "info": fusion_drive.MOUNT if m else "nincs csatolva — kattintásra csatolás (internet kell)"})
     except Exception:
         pass
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1204,6 +1223,8 @@ class Files(QObject):
         self._search_results = []
         self._clip = {"paths": [], "cut": False}
         self._vols = []
+        self._vol_key = None
+        self._watch_core_storage()
         self._timer = QTimer(self)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._poll)
@@ -1648,6 +1669,25 @@ class Files(QObject):
         return f"eltérő / hiányzó fájlok: bal {len(lm)}, jobb {len(rm)} (megjelölve)"
 
     # --- kötetek ---
+    def _watch_core_storage(self):
+        """0.0.97: a Core Storage jelzésére a „Ez a gép” lista magától frissül (pendrive be / ki, csatolás) — csak ha a
+        kötetek köre vagy a csatolások változtak (a percenkénti szabadhely-változás nem frissít)"""
+        try:
+            bus = QtDBus.QDBusConnection.sessionBus()
+            if bus.isConnected():
+                bus.connect("org.fusionos.Core", "/org/fusionos/Core/Storage", "org.freedesktop.DBus.Properties",
+                            "PropertiesChanged", self._core_storage_changed)
+        except Exception:
+            pass
+
+    @pyqtSlot("QDBusMessage")
+    def _core_storage_changed(self, msg):
+        vols = fusion.core.volumes()
+        key = None if vols is None else sorted((v["device"], v["name"], v["mountpoint"]) for v in vols)
+        if key != self._vol_key:
+            self._vol_key = key
+            self.refreshVolumes()
+
     @pyqtProperty("QVariant", notify=volumesChanged)
     def volumes(self):
         return self._vols
