@@ -457,6 +457,8 @@ if xrun xdpyinfo >/dev/null 2>&1 && [ -x /usr/lib/fusion/desktop/shell/fusion-sh
     urun fusion-shell overview; sleep 1
     echo "FUSION-M6: COSMIC library=$lv/$lo overview=$ovv/$oo keys=$(grep -c 'exec:fusion-shell \(library\|overview\)' /etc/jwm/system.jwmrc) dock=$(python3 -c 'import json; print(len(json.load(open("/run/user/1000/fusion-shell.state")).get("dock", [])))' 2>/dev/null)"
     echo "FUSION-M6: STYLE picom=$(pgrep -u fusion -x picom >/dev/null && echo fut || echo nem) mode=$(urun fusion-style --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["backend"])' 2>/dev/null) include=$([ -r /home/fusion/.cache/fusion/style/jwm-style.xml ] && echo van || echo nincs)"
+    # 0.0.88: arculat — háttérkép (a képben, a Shell betölti), áttetsző panelek, ha a kompozitor fut
+    echo "FUSION-M6: ARCULAT $(urun fusion-style --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print("wallpaper=%s glass=%s" % (d["wallpaper"], "igen" if d["glass"] else "nem"))' 2>/dev/null) file=$([ -s /usr/lib/fusion/desktop/wallpapers/ibolya.jpg ] && echo van || echo nincs) desktops=$(grep -c '<Desktop name=' /etc/jwm/system.jwmrc)"
     # Letöltések mappa: a munkamenet beállítja (XDG), és egy Flatpak-program (homokozó, xdg-download) ide ment
     echo "FUSION-M6: USERDIRS $(grep '^XDG_DOWNLOAD_DIR=' /home/fusion/.config/user-dirs.dirs 2>/dev/null) dir=$([ -d /home/fusion/Letöltések ] && echo van || echo nincs)"
     urun timeout 120 sh /usr/lib/fusion/programs/tests/flatpak-download-test.sh /tmp/fusion-fpdl 2>&1 | grep '^DL ' | sed 's/^/FUSION-M6: FLATPAK-/'

@@ -6,7 +6,7 @@ import FusionUI
 
 Rectangle {
     id: bar
-    color: Theme.base
+    color: Theme.glassBar
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#1b2330" }
 
     component Pill: Rectangle {

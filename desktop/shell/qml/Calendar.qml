@@ -4,8 +4,9 @@ import FusionUI
 
 Rectangle {
     id: cal
-    color: Theme.bg
-    border.color: Theme.border
+    color: Theme.glassBg
+    radius: Theme.glass ? 14 : 0
+    border.color: Theme.glassBorder
     focus: true
     Keys.onEscapePressed: shell.togglePopup("calendar")
     property int year: 2026

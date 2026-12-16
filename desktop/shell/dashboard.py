@@ -63,13 +63,14 @@ def system_status():
     used = tot - mem.get("MemAvailable", 0)
     load = _read("/proc/loadavg", "0 0 0").split()[0]
     ncpu = os.cpu_count() or 1
-    temp = ""
+    temp, temp_c = "", 0
     for z in sorted(os.listdir("/sys/class/thermal")) if os.path.isdir("/sys/class/thermal") else []:
         t = _read(f"/sys/class/thermal/{z}/type")
         if t in ("x86_pkg_temp", "coretemp", "acpitz") or not temp:
             v = _read(f"/sys/class/thermal/{z}/temp")
             if v.isdigit() and int(v) > 0:
-                temp = f"{int(v) // 1000} °C"
+                temp_c = int(v) // 1000
+                temp = f"{temp_c} °C"
                 if t == "x86_pkg_temp":
                     break
     data = {}
@@ -92,7 +93,7 @@ def system_status():
         pass
     up = float(_read("/proc/uptime", "0").split()[0] or 0)
     return {"version": ui.fusion_version(), "memPct": round(100.0 * used / tot), "mem": f"{ui.human_size(used)} / {ui.human_size(tot)}",
-            "cpuPct": min(100, round(100.0 * float(load) / ncpu)), "load": load, "temp": temp, "data": data, "store": store,
+            "cpuPct": min(100, round(100.0 * float(load) / ncpu)), "load": load, "temp": temp, "tempC": temp_c, "data": data, "store": store,
             "uptime": f"{int(up // 3600)} óra {int(up % 3600 // 60)} perc", "wired": fusion_net.wired(),
             "battery": _battery()}
 
@@ -146,6 +147,11 @@ class Dashboard(QObject):
 
     @property
     def enabled(self):
+        return self._enabled
+
+    @pyqtProperty(bool, notify=changed)
+    def on(self):
+        """bekapcsolt irányítópult (a kártyák); a háttérkép mindig látszik (0.0.88)"""
         return self._enabled
 
     def _async(self, tag, fn):

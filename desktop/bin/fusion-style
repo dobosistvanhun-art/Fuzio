@@ -8,6 +8,8 @@
     fusion-style set accent <#rrggbb|név>   kék, türkiz, zöld, sárga, narancs, piros, lila, rózsaszín
     fusion-style set corners round|slight|square
     fusion-style set compositor be|ki
+    fusion-style set wallpaper ibolya|ocean|ej|sima    háttérkép (0.0.88; sima = egyszínű, a Beállítások háttérszíne)
+    fusion-style set blur be|ki            elmosás az áttetsző panelek mögött (0.0.88; csak OpenGL-kompozitorral)
     fusion-style --json                  állapot JSON-ban
 """
 import json
@@ -52,7 +54,8 @@ def status():
     name = next((n for i, n, c in style.ACCENTS if c == s["accent"]), s["accent"])
     corner = next(n for i, n, _a, _b in style.CORNERS if i == s["corners"])
     return {"accent": s["accent"], "accentName": name, "corners": s["corners"], "cornersName": corner,
-            "compositor": s["compositor"], "backend": style.compositor_backend(), "running": picom_running()}
+            "compositor": s["compositor"], "backend": style.compositor_backend(), "running": picom_running(),
+            "wallpaper": s["wallpaper"], "blur": s["blur"], "glass": style.glass_active(s)}
 
 
 def main(argv):
@@ -63,7 +66,8 @@ def main(argv):
         else:
             print(f"Kiemelőszín: {st['accentName']} ({st['accent']})  ·  lekerekítés: {st['cornersName']}  ·  "
                   f"kompozitor: {'be' if st['compositor'] else 'ki'} ({st['backend']}, "
-                  f"{'fut' if st['running'] else 'nem fut'})")
+                  f"{'fut' if st['running'] else 'nem fut'})  ·  háttérkép: {st['wallpaper']}  ·  "
+                  f"elmosás: {'be' if st['blur'] else 'ki'}  ·  üveg: {'igen' if st['glass'] else 'nem'}")
         return 0
     cmd = argv[0]
     if cmd == "session":
@@ -73,8 +77,11 @@ def main(argv):
     if cmd == "apply":
         style.write_session()
         start_picom()
-        subprocess.run(["jwm", "-restart"], capture_output=True)
-        subprocess.run(["fusion-shell", "restart"], capture_output=True)
+        for c in (["jwm", "-restart"], ["fusion-shell", "restart"]):
+            try:
+                subprocess.run(c, capture_output=True, timeout=20)
+            except (OSError, subprocess.TimeoutExpired):     # nincs ilyen program (pl. próbakörnyezet) — nem hiba
+                pass
         return 0
     if cmd == "set" and len(argv) == 3:
         k, v = argv[1], argv[2]
@@ -84,10 +91,12 @@ def main(argv):
                 style.save(accent=v)
             elif k == "corners":
                 style.save(corners=v)
-            elif k == "compositor":
+            elif k in ("compositor", "blur"):
                 if v.lower() not in YES:
                     raise ValueError("be vagy ki")
-                style.save(compositor=YES[v.lower()])
+                style.save(**{k: YES[v.lower()]})
+            elif k == "wallpaper":
+                style.save(wallpaper=v.lower())
             else:
                 raise ValueError(f"ismeretlen kulcs: {k}")
         except ValueError as e:

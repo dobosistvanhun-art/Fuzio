@@ -101,13 +101,17 @@ class DisplayMixin:
                 f.write(color + "\n")
             ui.run(["xsetroot", "-solid", color], timeout=3)
 
-    # --- Megjelenés (0.0.87, COSMIC-szerű): kiemelőszín, lekerekítés, kompozitor — fusion.style, fusion-style ---
+    # --- Megjelenés (0.0.87, COSMIC-szerű): kiemelőszín, lekerekítés, kompozitor — fusion.style, fusion-style;
+    #     0.0.88: háttérkép, elmosás ---
     @pyqtSlot(result="QVariant")
     def styleState(self):
         from fusion import style
         st = style.load()
         return {"accent": st["accent"], "corners": st["corners"], "compositor": st["compositor"],
-                "backend": style.compositor_backend(),
+                "backend": style.compositor_backend(), "wallpaper": st["wallpaper"], "blur": st["blur"],
+                "wallpapers": [{"id": i, "name": n,
+                                "file": ("file://" + os.path.join(style.WALLPAPER_DIR, i + ".jpg")) if i != "sima" else ""}
+                               for i, n in style.WALLPAPERS],
                 "accents": [{"id": i, "name": n, "color": c} for i, n, c in style.ACCENTS],
                 "cornerList": [{"id": i, "name": n} for i, n, _a, _b in style.CORNERS]}
 
@@ -121,8 +125,10 @@ class DisplayMixin:
                 style.save(accent=str(value))
             elif key == "corners":
                 style.save(corners=str(value))
-            elif key == "compositor":
-                style.save(compositor=bool(value))
+            elif key in ("compositor", "blur"):
+                style.save(**{key: bool(value)})
+            elif key == "wallpaper":
+                style.save(wallpaper=str(value))
             else:
                 return f"ismeretlen beállítás: {key}"
         except (OSError, ValueError) as e:

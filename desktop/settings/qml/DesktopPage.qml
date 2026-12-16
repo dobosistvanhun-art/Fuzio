@@ -1,4 +1,5 @@
-// Asztal: megjelenés (kiemelőszín, lekerekítés, kompozitor — 0.0.87), irányítópult, háttérszín, billentyűk
+// Asztal: megjelenés (kiemelőszín, lekerekítés, kompozitor — 0.0.87; háttérkép, elmosás — 0.0.88), irányítópult,
+// háttérszín, billentyűk
 import QtQuick
 import QtQuick.Controls
 import FusionUI
@@ -12,6 +13,33 @@ SettingsPage {
     function setStyle(k, v) { p.msg = settings.setStyle(k, v); p.st = settings.styleState() }
     Section {
         title: "MEGJELENÉS"
+        Item {
+            width: parent.width; height: wpFlow.implicitHeight + 40
+            Text { x: 14; y: 10; text: "Háttérkép"; color: Theme.text; font.family: Theme.font; font.pixelSize: 13 }
+            Flow {
+                id: wpFlow
+                x: 14; y: 34; width: parent.width - 28; spacing: 10
+                Repeater {
+                    model: p.st.wallpapers
+                    Column {
+                        spacing: 4
+                        Rectangle {
+                            width: 128; height: 72; radius: Theme.radius + 2; clip: true
+                            color: p.bg
+                            border.color: p.st.wallpaper === modelData.id ? Theme.accent : Theme.border
+                            border.width: p.st.wallpaper === modelData.id ? 3 : 1
+                            Image { anchors.fill: parent; anchors.margins: parent.border.width; source: modelData.file
+                                    visible: modelData.file !== ""; fillMode: Image.PreserveAspectCrop
+                                    sourceSize.width: 256; asynchronous: true }
+                            MouseArea { anchors.fill: parent; onClicked: p.setStyle("wallpaper", modelData.id) }
+                        }
+                        Text { width: 128; horizontalAlignment: Text.AlignHCenter; text: modelData.name
+                               color: p.st.wallpaper === modelData.id ? Theme.text : Theme.dim
+                               font.family: Theme.font; font.pixelSize: 11 }
+                    }
+                }
+            }
+        }
         InfoRow {
             label: "Kiemelőszín"; value: ""
             Row {
@@ -41,6 +69,13 @@ SettingsPage {
                      + " Lassú gépen vagy rajzolási hibánál kapcsold ki."
             FCheck { text: "bekapcsolva"; enabled: p.st.backend !== "off"; checked: p.st.compositor; onToggled: p.setStyle("compositor", checked) }
         }
+        InfoRow {
+            label: "Elmosás"
+            value: p.st.backend === "glx" ? "Áttetsző felső sáv, dokk és felugrók; mögöttük elmosva látszik a háttér."
+                   : "Csak OpenGL-es kompozitorral (grafikus kártya); XRendernél a panelek áttetszők, de nincs elmosás."
+            FCheck { text: "bekapcsolva"; enabled: p.st.compositor && p.st.backend === "glx"; checked: p.st.blur
+                     onToggled: p.setStyle("blur", checked) }
+        }
         Text { width: parent.width; padding: 14; wrapMode: Text.Wrap; font.family: Theme.font; font.pixelSize: 12
                color: p.msg ? Theme.warn : Theme.dim
                text: p.msg ? p.msg : "A változás azonnal érvényes a felső sávon, a dokkon és az ablakkereteken; a már nyitott programok a következő indításukkor veszik át." }
@@ -53,7 +88,7 @@ SettingsPage {
                      onToggled: settings.setDashboard(checked) } }
     }
     Section {
-        title: "HÁTTÉRSZÍN"
+        title: "HÁTTÉRSZÍN (az „Egyszínű” háttérképnél, és amíg a kép betölt)"
         Flow {
             width: parent.width; padding: 14; spacing: 10
             Repeater {
@@ -71,7 +106,7 @@ SettingsPage {
         InfoRow { label: "Indító (kereső)"; value: "Super (Windows-gomb), Alt+F1" }
         InfoRow { label: "Programtár"; value: "Super+A, vagy a dokk bal szélén a rács-gomb" }
         InfoRow { label: "Asztalok áttekintése"; value: "Super+W, vagy a felső sáv bal szélén a pöttyök" }
-        InfoRow { label: "Asztalváltás"; value: "Ctrl+Alt+← / →, Ctrl+Alt+1 / 2; ablak át a másik asztalra: Ctrl+Alt+Shift+← / →" }
+        InfoRow { label: "Asztalváltás"; value: "Ctrl+Alt+← / → / ↑ / ↓, Ctrl+Alt+1 … 4; ablak át a szomszéd asztalra: Ctrl+Alt+Shift+nyíl" }
         InfoRow { label: "Ablakváltás"; value: "Alt+Tab" }
         InfoRow { label: "Ablak bezárása"; value: "Alt+F4" }
         InfoRow { label: "Teljes méret"; value: "Alt+F10" }

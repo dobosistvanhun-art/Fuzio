@@ -7,9 +7,10 @@ import FusionUI
 
 Rectangle {
     id: dock
-    color: Theme.panel
+    color: Theme.glassBg
+    radius: Theme.glass ? 18 : Theme.radius + 6
     implicitWidth: row.width + 16
-    border.color: Theme.border; border.width: 1
+    border.color: Theme.glassBorder; border.width: 1
 
     Row {
         id: row
@@ -18,24 +19,24 @@ Rectangle {
 
         // programtár
         Rectangle {
-            width: 46; height: 46; radius: Theme.radius + 2
+            width: 54; height: 54; radius: Theme.radius + 4
             color: shell.overlay === "library" ? Theme.selected : (lma.containsMouse ? Theme.hover : "transparent")
             Grid {
                 anchors.centerIn: parent; columns: 3; spacing: 3
-                Repeater { model: 9; Rectangle { width: 6; height: 6; radius: 2; color: Theme.text; opacity: 0.85 } }
+                Repeater { model: 9; Rectangle { width: 7; height: 7; radius: 2.5; color: Theme.text; opacity: 0.85 } }
             }
             MouseArea { id: lma; anchors.fill: parent; hoverEnabled: true; onClicked: shell.toggleLibrary() }
             ToolTipLite { text: "Programok (Super+A)"; show: lma.containsMouse }
         }
-        Rectangle { width: 1; height: 30; color: Theme.border; anchors.verticalCenter: parent.verticalCenter }
+        Rectangle { width: 1; height: 36; color: Theme.glassBorder; anchors.verticalCenter: parent.verticalCenter }
 
         Repeater {
             model: shell.dock
             delegate: Rectangle {
                 id: cell
-                width: 46; height: 46; radius: Theme.radius + 2
+                width: 54; height: 54; radius: Theme.radius + 4
                 color: modelData.active ? Theme.selected : (ima.containsMouse ? Theme.hover : "transparent")
-                FIcon { anchors.centerIn: parent; anchors.verticalCenterOffset: -2; size: 32
+                FIcon { anchors.centerIn: parent; anchors.verticalCenterOffset: -3; size: 40
                         name: modelData.iconFile ? modelData.iconFile : "app-" + modelData.icon }
                 // nyitott ablakok: 1–3 pötty (az aktív a kiemelőszínnel)
                 Row {

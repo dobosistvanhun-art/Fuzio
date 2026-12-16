@@ -13,7 +13,7 @@ from Xlib import X, Xatom, display, protocol
 
 # 0.0.87 (COSMIC-szerű): felső sáv + alsó dokk — mindkettő foglal sávot a képernyő szélén
 TOPBAR_HEIGHT = 34
-DOCK_HEIGHT = 66           # a dokk sávja (a dokk maga lebeg benne: 54 px + térköz)
+DOCK_HEIGHT = 78           # a dokk sávja (a dokk maga lebeg benne: 64 px + térköz; 0.0.88)
 
 ATOMS = ("_NET_CLIENT_LIST", "_NET_ACTIVE_WINDOW", "_NET_WM_NAME", "UTF8_STRING",
          "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_DOCK", "_NET_WM_WINDOW_TYPE_NORMAL",

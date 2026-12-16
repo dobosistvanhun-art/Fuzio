@@ -1,8 +1,11 @@
-"""style — a Fúzió Desktop megjelenése (0.0.87, COSMIC-szerű): kiemelőszín, lekerekítés, kompozitor
+"""style — a Fúzió Desktop megjelenése (0.0.87 COSMIC-szerű, 0.0.88 István látványterve): kiemelőszín, lekerekítés,
+kompozitor, háttérkép, áttetsző (üveg) panelek elmosással
 
     load() / save(**kw)     a felhasználó választása: ~/.config/fusion/style.json
-                            {"accent": "#2f81f7", "corners": "round|slight|square", "compositor": true}
-    qml(s=None)             a QML-nek (Theme.qml a `fusionStyle` környezeti tulajdonságból): accent, accentDim, radius
+                            {"accent": "#8b7cf6", "corners": "round|slight|square", "compositor": true,
+                             "wallpaper": "ibolya|ocean|ej|sima", "blur": true}
+    qml(s=None)             a QML-nek (Theme.qml a `fusionStyle` környezeti tulajdonságból): accent, accentDim, radius,
+                            glass (áttetsző panelek: csak futó kompozitorral), wallpaper (fájl-URL vagy "")
     compositor_backend()    a kijelzőprofil kulcsa (session.compositor: glx | xrender | off) — a Hardware Layer írja
     picom_conf(s=None)      a picom beállítófájl szövege (lekerekített sarkok, árnyék, áttűnés)
     jwm_style(s=None)       a JWM ablakkeret-stílusa (a kiemelőszín az aktív ablak keretén); a system.jwmrc
@@ -22,6 +25,7 @@ DISPLAY_ENV = "/run/fusion/hardware/display.env"
 
 # kiemelőszínek: (azonosító, név, szín)
 ACCENTS = [
+    ("ibolya", "Ibolya", "#8b7cf6"),
     ("kek", "Kék", "#2f81f7"),
     ("turkiz", "Türkiz", "#2bb5a8"),
     ("zold", "Zöld", "#3fb950"),
@@ -37,7 +41,15 @@ CORNERS = [
     ("slight", "Kicsit kerek", 5, 8),
     ("square", "Szögletes", 2, 0),
 ]
-DEFAULTS = {"accent": "#2f81f7", "corners": "round", "compositor": True}
+# háttérképek (desktop/wallpapers, tools/make-wallpapers.py rajzolja): (azonosító, név); "sima" = egyszínű háttér
+WALLPAPERS = [
+    ("ibolya", "Ibolya hullám"),
+    ("ocean", "Óceán"),
+    ("ej", "Éjszaka"),
+    ("sima", "Egyszínű"),
+]
+WALLPAPER_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))), "wallpapers")
+DEFAULTS = {"accent": "#8b7cf6", "corners": "round", "compositor": True, "wallpaper": "ibolya", "blur": True}
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
@@ -53,6 +65,10 @@ def load():
                 s["corners"] = d["corners"]
             if isinstance(d.get("compositor"), bool):
                 s["compositor"] = d["compositor"]
+            if d.get("wallpaper") in {w[0] for w in WALLPAPERS}:
+                s["wallpaper"] = d["wallpaper"]
+            if isinstance(d.get("blur"), bool):
+                s["blur"] = d["blur"]
     except (OSError, ValueError):
         pass
     return s
@@ -69,8 +85,12 @@ def save(**kw):
             if v not in {c[0] for c in CORNERS}:
                 raise ValueError(f"ismeretlen lekerekítés: {v}")
             s[k] = v
-        elif k == "compositor":
+        elif k in ("compositor", "blur"):
             s[k] = bool(v)
+        elif k == "wallpaper":
+            if v not in {w[0] for w in WALLPAPERS}:
+                raise ValueError(f"ismeretlen háttérkép: {v}")
+            s[k] = v
         else:
             raise ValueError(f"ismeretlen kulcs: {k}")
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
@@ -89,9 +109,29 @@ def _dim(hexcol, f=0.62):
     return "#%02x%02x%02x" % (int(r * f), int(g * f), int(b * f))
 
 
+def wallpaper_path(s=None):
+    s = s or load()
+    p = os.path.join(WALLPAPER_DIR, s["wallpaper"] + ".jpg")
+    return p if s["wallpaper"] != "sima" and os.path.isfile(p) else ""
+
+
+def glass_active(s=None):
+    """áttetsző panelek: csak ha a kompozitor be van kapcsolva, a profil engedi ÉS fut a picom (nélküle fekete lenne)"""
+    s = s or load()
+    if not s["compositor"] or compositor_backend() == "off":
+        return False
+    try:
+        import subprocess
+        return subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "picom"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
 def qml(s=None):
     s = s or load()
-    return {"accent": s["accent"], "accentDim": _dim(s["accent"]), "radius": _corner(s)[2], "corners": s["corners"]}
+    wp = wallpaper_path(s)
+    return {"accent": s["accent"], "accentDim": _dim(s["accent"]), "radius": _corner(s)[2], "corners": s["corners"],
+            "glass": (g := glass_active(s)), "blur": g and s["blur"] and compositor_backend() == "glx", "wallpaper": ("file://" + wp) if wp else "", "wallpaperId": s["wallpaper"]}
 
 
 def compositor_backend(env_path=DISPLAY_ENV):
@@ -111,8 +151,17 @@ def picom_conf(s=None, backend=None):
     r = _corner(s)[3]
     backend = backend or compositor_backend()
     # a felső sáv, az asztal (irányítópult) és a teljes képernyős ablakok: se sarok, se árnyék
-    plain = ['"window_type = \'desktop\'"', '"name = \'Fusion Panel\'"',
+    plain = ['"window_type = \'desktop\'"', '"name = \'Fusion Panel\'"', '"name = \'Fúzió Asztalok\'"',
              '"_NET_WM_STATE@[*]:32a = \'_NET_WM_STATE_FULLSCREEN\'"']
+    # elmosás (0.0.88): csak OpenGL-módban (az XRender-es elmosás túl lassú), és csak a Fúzió Shell áttetsző ablakai
+    # mögött — más programok ablakai mögött soha (a böngésző, a LightBurn nem lassul tőle)
+    blur = ""
+    if s.get("blur") and backend == "glx":
+        blur = """
+blur-method = "dual_kawase";
+blur-strength = 6;
+blur-background-exclude = [ "window_type = 'desktop'", "!name ~= '^(Fusion|Fúzió)'", "_GTK_FRAME_EXTENTS@:c" ];
+"""
     return f"""# Fúzió — picom (a fusion-style generálja; ne szerkeszd — Beállítások → Asztal → Megjelenés)
 backend = "{"glx" if backend == "glx" else "xrender"}";
 vsync = true;
@@ -138,7 +187,7 @@ fade-in-step = 0.09;
 fade-out-step = 0.09;
 fade-delta = 8;
 fade-exclude = [ "window_type = 'desktop'" ];
-
+{blur}
 wintypes:
 {{
   tooltip = {{ fade = true; shadow = false; }};

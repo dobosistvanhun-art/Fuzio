@@ -1,13 +1,15 @@
 // Fúzió — programtár (0.0.87, COSMIC-szerű; Super+A): az összes program rácsban, csoportonként
-// Gépelés: szűrés · nyilak: választás · Enter: indítás · Esc: bezárás
+// 0.0.88 (István látványterve): balra oldalsáv a csoportokkal, a programok színes, lekerekített négyzetes alapon
+// Gépelés: szűrés · nyilak: választás · Enter: indítás · PgUp/PgDn: csoport · Esc: bezárás
 // Jobb gomb egy programon: rögzítés a dokkra / levétel, melyik csoportban legyen.
 import QtQuick
 import FusionUI
 
 Rectangle {
     id: lib
-    color: Theme.bg
-    border.color: Theme.border; border.width: 1
+    color: Theme.glassBg
+    radius: Theme.glass ? 14 : 0
+    border.color: Theme.glassBorder; border.width: 1
     focus: true
     property string filter: ""
     property string group: "osszes"
@@ -19,8 +21,8 @@ Rectangle {
     function pinned(id) { return shell.dock.some(d => d.pinned && d.appId === id) }
     property var tabs: {
         shell.apps
-        var l = [{ id: "osszes", name: "Összes" }]
-        if (shell.apps.some(a => a.launches > 0)) l.push({ id: "gyakori", name: "Gyakran használt" })
+        var l = [{ id: "osszes", name: "Összes", icon: "grid" }]
+        if (shell.apps.some(a => a.launches > 0)) l.push({ id: "gyakori", name: "Gyakran használt", icon: "star" })
         return l.concat(shell.groups)
     }
     property var items: {
@@ -34,13 +36,51 @@ Rectangle {
     }
     onItemsChanged: cur = 0
     readonly property int cols: Math.max(1, Math.floor(grid.width / grid.cellWidth))
+    // programonként állandó, a névből számolt árnyalat az ikon alapjához (a kiemelőszín körül szórva)
+    function tint(id) {
+        var h = 0
+        for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 997
+        return Qt.hsla(((h % 360) / 360), 0.55, 0.42, 1)
+    }
+
+    // oldalsáv: csoportok
+    Rectangle {
+        id: side
+        x: 1; y: 1; width: 214; height: parent.height - 2
+        radius: lib.radius
+        color: Theme.glass ? Qt.rgba(0, 0, 0, 0.18) : Theme.base
+        Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.glassBorder }
+        Text { x: 18; y: 22; text: "Programok"; color: Theme.text; font.family: Theme.font; font.pixelSize: 17; font.bold: true }
+        Column {
+            id: tabCol
+            x: 10; y: 60; width: parent.width - 20; spacing: 2
+            Repeater {
+                model: lib.tabs
+                Rectangle {
+                    property bool on: modelData.id === lib.group && lib.filter === ""
+                    width: tabCol.width; height: 34; radius: Theme.radius + 4
+                    color: on ? Theme.accent : (tma.containsMouse ? Theme.hover : "transparent")
+                    FIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; size: 16; name: modelData.icon || "grid"
+                            opacity: parent.on ? 1 : 0.8 }
+                    Text { x: 36; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 70; elide: Text.ElideRight
+                           text: modelData.name; color: parent.on ? "white" : Theme.text
+                           font.family: Theme.font; font.pixelSize: 13; font.bold: parent.on }
+                    Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                           visible: modelData.count !== undefined; text: modelData.count || ""
+                           color: parent.on ? "white" : Theme.dim; font.family: Theme.font; font.pixelSize: 11 }
+                    MouseArea { id: tma; anchors.fill: parent; hoverEnabled: true
+                                onClicked: { search.text = ""; lib.group = modelData.id; lib.ctx = null; search.forceActiveFocus() } }
+                }
+            }
+        }
+    }
 
     // fejléc: kereső + csoportok
     Rectangle {
         id: box
-        anchors.horizontalCenter: parent.horizontalCenter; y: 18
-        width: Math.min(560, parent.width - 40); height: 42; radius: Theme.radius + 4
-        color: Theme.base; border.color: search.activeFocus ? Theme.accent : Theme.border; border.width: search.activeFocus ? 2 : 1
+        x: side.width + 24; y: 18
+        width: Math.min(560, parent.width - side.width - 48); height: 42; radius: Theme.radius + 4
+        color: Theme.glass ? Qt.rgba(0, 0, 0, 0.25) : Theme.base; border.color: search.activeFocus ? Theme.accent : Theme.border; border.width: search.activeFocus ? 2 : 1
         FIcon { id: sic; name: "search"; size: 18; x: 14; anchors.verticalCenter: parent.verticalCenter; opacity: 0.8 }
         TextInput {
             id: search
@@ -68,31 +108,11 @@ Rectangle {
                    color: Theme.dim; font.family: Theme.font; font.pixelSize: 14 }
         }
     }
-    Row {
-        id: tabRow
-        visible: lib.filter === ""
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: box.y + box.height + 12
-        spacing: 6
-        Repeater {
-            model: lib.tabs
-            Rectangle {
-                height: 28; width: tt.implicitWidth + 24; radius: 14
-                color: modelData.id === lib.group ? Theme.accent : (tma.containsMouse ? Theme.hover : Theme.base)
-                border.color: modelData.id === lib.group ? Theme.accent : Theme.border
-                Text { id: tt; anchors.centerIn: parent; text: modelData.name; color: modelData.id === lib.group ? "white" : Theme.text
-                       font.family: Theme.font; font.pixelSize: 12; font.bold: modelData.id === lib.group }
-                MouseArea { id: tma; anchors.fill: parent; hoverEnabled: true
-                            onClicked: { lib.group = modelData.id; lib.ctx = null; search.forceActiveFocus() } }
-            }
-        }
-    }
-
     GridView {
         id: grid
-        x: 24; y: tabRow.y + (tabRow.visible ? tabRow.height + 16 : 0)
-        width: parent.width - 48; height: parent.height - y - 18
-        cellWidth: 132; cellHeight: 118
+        x: side.width + 16; y: box.y + box.height + 18
+        width: parent.width - side.width - 32; height: parent.height - y - 16
+        cellWidth: 128; cellHeight: 124
         clip: true
         model: lib.items
         currentIndex: lib.cur
@@ -101,9 +121,17 @@ Rectangle {
             width: grid.cellWidth - 8; height: grid.cellHeight - 8; radius: Theme.radius + 4
             color: index === lib.cur ? Theme.selected : (gma.containsMouse ? Theme.hover : "transparent")
             border.color: index === lib.cur ? Theme.accent : "transparent"
-            FIcon { anchors.horizontalCenter: parent.horizontalCenter; y: 14; size: 48
-                    name: modelData.iconFile || ("app-" + modelData.icon); opacity: modelData.installed ? 1 : 0.5 }
-            Text { anchors.horizontalCenter: parent.horizontalCenter; y: 70; width: parent.width - 12
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 60; height: 60; radius: 16
+                opacity: modelData.installed ? 1 : 0.5
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.lighter(lib.tint(modelData.id), 1.25) }
+                    GradientStop { position: 1; color: lib.tint(modelData.id) }
+                }
+                border.color: Qt.rgba(1, 1, 1, 0.12)
+                FIcon { anchors.centerIn: parent; size: 40; name: modelData.iconFile || ("app-" + modelData.icon) }
+            }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; y: 78; width: parent.width - 12
                    horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
                    text: modelData.name; color: modelData.installed ? Theme.text : Theme.dim
                    font.family: Theme.font; font.pixelSize: 12 }
@@ -125,7 +153,7 @@ Rectangle {
         z: 10
         width: 260; height: cc.implicitHeight + 16; radius: Theme.radius
         anchors.centerIn: parent
-        color: Theme.panel; border.color: Theme.accent
+        color: Theme.glass ? Qt.rgba(0.10, 0.10, 0.18, 0.97) : Theme.panel; border.color: Theme.accent
         Column {
             id: cc; x: 8; y: 8; width: parent.width - 16; spacing: 1
             Text { width: parent.width; text: lib.ctx ? lib.ctx.name : ""; elide: Text.ElideRight; bottomPadding: 6

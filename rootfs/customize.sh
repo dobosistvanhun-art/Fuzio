@@ -163,7 +163,7 @@ in_root /usr/lib/fusion/printer/moonraker-env/bin/python -c 'import tornado, nac
 echo "  [customize] Fúzió Desktop (M6): Fúzió Shell, Fájlkezelő, Beállítások"
 DK="$R/usr/lib/fusion/desktop"
 rm -rf "$DK" "$R/usr/lib/fusion/shell"; mkdir -p "$DK"
-for d in lib qml icons shell files settings tasks disks installer laser camera games ai bin; do
+for d in lib qml icons shell files settings tasks disks installer laser camera games ai bin wallpapers; do
     cp -r "$FUSION_ROOT/desktop/$d" "$DK/"
 done
 install -m 0644 "$FUSION_ROOT/desktop/apps.json" "$DK/apps.json"

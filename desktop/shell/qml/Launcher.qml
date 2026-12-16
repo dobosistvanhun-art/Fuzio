@@ -5,8 +5,9 @@ import FusionUI
 
 Rectangle {
     id: menu
-    color: Theme.bg
-    border.color: Theme.border; border.width: 1
+    color: Theme.glassBg
+    radius: Theme.glass ? 14 : 0
+    border.color: Theme.glassBorder; border.width: 1
     focus: true
     property string filter: ""
     property int cur: 0

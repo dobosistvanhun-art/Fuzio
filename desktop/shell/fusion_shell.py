@@ -50,13 +50,13 @@ from fusion import screen as fscreen  # noqa: E402
 from PyQt6.QtCore import (QObject, Qt, QTimer, QUrl, pyqtClassInfo, pyqtProperty,  # noqa: E402
                           pyqtSignal, pyqtSlot)
 from PyQt6.QtDBus import QDBusAbstractAdaptor, QDBusConnection, QDBusMessage  # noqa: E402
-from PyQt6.QtGui import QColor, QGuiApplication, QImage  # noqa: E402
+from PyQt6.QtGui import QColor, QGuiApplication, QImage, QSurfaceFormat  # noqa: E402
 from PyQt6.QtQuick import QQuickView  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 QML = os.path.join(HERE, "qml")
 MENU_W, MENU_H = 640, 470            # indító (középen)
-DOCK_H = 54                          # a dokk ablaka (a 66 px-es sávban lebeg)
+DOCK_H = 64                          # a dokk ablaka (a 78 px-es sávban lebeg; 0.0.88: nagyobb)
 POWER_W, POWER_H = 290, 262
 THUMB_W = 480                        # az áttekintő asztalképeinek szélessége
 DOCK_FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "fusion", "dock.json")
@@ -379,6 +379,10 @@ class Shell(QObject):
     def dockBand(self):
         return DOCK_HEIGHT
 
+    @pyqtProperty(int, constant=True)
+    def topBand(self):
+        return TOPBAR_HEIGHT
+
     @pyqtProperty("QVariant", notify=dockMenuChanged)
     def dockMenuItem(self):
         return self._dock_menu
@@ -491,8 +495,18 @@ class Shell(QObject):
         self.sw, self.sh = sw, sh
         ctx = [("shell", self), ("dash", self.dash)]
 
-        def view(qml, title, flags):
+        glass = bool(ui.style_props().get("glass"))      # 0.0.88: áttetsző ablakok, ha a kompozitor fut
+
+        def view(qml, title, flags, see_through=True):
             v = QQuickView()
+            if glass and see_through:
+                # a nézet saját formátumából indulunk: egy üres QSurfaceFormat-ból a mélységpuffer kimaradna, és a
+                # Qt Quick az átlátszó elemeket a tömörek (pl. képek) FÖLÉ rajzolná
+                fmt = v.format()
+                fmt.setAlphaBufferSize(8)
+                fmt.setDepthBufferSize(max(24, fmt.depthBufferSize()))
+                fmt.setStencilBufferSize(max(8, fmt.stencilBufferSize()))
+                v.setFormat(fmt)
             for k, o in ctx:
                 v.rootContext().setContextProperty(k, o)
             v.rootContext().setContextProperty("fusionIconDir", QUrl.fromLocalFile(ui.ICON_DIR + "/").toString())
@@ -500,7 +514,7 @@ class Shell(QObject):
             v.engine().addImportPath(ui.QML_DIR)
             v.setTitle(title)
             v.setFlags(flags)
-            v.setColor(QColor("#11161c"))      # nincs fehér villanás / rés
+            v.setColor(QColor(0, 0, 0, 0) if glass and see_through else QColor("#11161c"))   # nincs fehér villanás / rés
             v.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
             v.setSource(QUrl.fromLocalFile(os.path.join(QML, qml)))
             if v.status() == QQuickView.Status.Error:
@@ -511,12 +525,14 @@ class Shell(QObject):
         top, bot = TOPBAR_HEIGHT, DOCK_HEIGHT
         # irányítópult: asztal típusú ablak a felső sáv alatt a képernyő aljáig (a dokk mögötti sáv is az ő háttere),
         # minden más ablak alatt; a tartalma a dokk sávja fölött marad (shell.dockBand)
-        self.desk = view("Desktop.qml", "Fusion Irányítópult", F.FramelessWindowHint | F.WindowStaysOnBottomHint)
-        self.desk.setGeometry(0, top, sw, sh - top)
+        # 0.0.88: az egész képernyőn (a háttérkép az áttetsző felső sáv és dokk mögé is kell), mindig látszik; a
+        # kártyák csak bekapcsolt irányítópultnál (dash.on)
+        self.desk = view("Desktop.qml", "Fusion Irányítópult", F.FramelessWindowHint | F.WindowStaysOnBottomHint,
+                         see_through=False)
+        self.desk.setGeometry(0, 0, sw, sh)
         self.x.setup_desktop(int(self.desk.winId()))
         self.dash.tick_slow()
-        if self.dash.enabled:
-            self.desk.show()
+        self.desk.show()
         bar = F.FramelessWindowHint | F.WindowStaysOnTopHint | F.WindowDoesNotAcceptFocus
         # felső sáv (a neve a tesztek és a kompozitor szabályai miatt „Fusion Panel” maradt)
         self.panel = view("TopBar.qml", "Fusion Panel", bar)
@@ -535,7 +551,7 @@ class Shell(QObject):
         self.x.setup_floating(int(self.menu.winId()), "dialog")
         self.menu.activeChanged.connect(lambda: self._focus_lost(self.menu, "menu"))
         # programtár: a képernyő nagy része (Super+A)
-        lw, lh = min(1080, sw - 80), min(720, sh - top - bot - 40)
+        lw, lh = min(1180, sw - 80), min(740, sh - top - bot - 40)
         self.library = view("Library.qml", "Fúzió Programok", pop)
         self.library.setGeometry((sw - lw) // 2, top + (sh - top - bot - lh) // 2, lw, lh)
         self.x.setup_floating(int(self.library.winId()), "dialog")
@@ -584,7 +600,7 @@ class Shell(QObject):
         self.clipv.activeChanged.connect(lambda: self._focus_lost(self.clipv, "clip"))
 
         # buborék: felülíró (override-redirect) ablak — nem veszi el a fókuszt, nincs kerete
-        self.toast = view("Toasts.qml", "Fúzió értesítés", F.ToolTip | F.FramelessWindowHint | F.WindowStaysOnTopHint | F.WindowDoesNotAcceptFocus)
+        self.toast = view("Toasts.qml", "Fúzió értesítés", see_through=False, flags=F.ToolTip | F.FramelessWindowHint | F.WindowStaysOnTopHint | F.WindowDoesNotAcceptFocus)
         self.toast.rootObject().implicitHeightChanged.connect(self._place_toast)
         self._ready = False
         self.panel.frameSwapped.connect(self._first_frame)
@@ -1265,10 +1281,8 @@ class Shell(QObject):
 
     def tick_dash(self):
         self.dash.tick_slow()
-        if self.dash.enabled and not self.desk.isVisible():
+        if not self.desk.isVisible():
             self.desk.show()
-        elif not self.dash.enabled and self.desk.isVisible():
-            self.desk.hide()
 
     def startup_notes(self):
         if os.path.exists("/run/fusion/image-changed"):

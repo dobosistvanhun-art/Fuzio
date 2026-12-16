@@ -28,5 +28,15 @@ QtObject {
     readonly property int fsSmall: 11
     readonly property int fsBig: 16
     readonly property int radius: _st.radius !== undefined ? _st.radius : 3
+    // 0.0.88 (István látványterve): áttetsző „üveg" panelek — csak ha a kompozitor fut (különben fekete lenne);
+    // a Fúzió Shell ablakai használják, a programok ablakai tömörek maradnak
+    readonly property bool glass: _st.glass === true
+    // elmosás nélkül (XRender) tömörebb, különben a mögötte levő szöveg zavaróan átlátszik
+    readonly property bool blur: _st.blur === true
+    readonly property color glassBg: glass ? Qt.rgba(0.08, 0.08, 0.15, blur ? 0.66 : 0.93) : panel   // felugrók, indító, dokk
+    readonly property color glassBar: glass ? Qt.rgba(0.05, 0.05, 0.10, blur ? 0.42 : 0.62) : base   // felső sáv
+    readonly property color glassCard: glass ? Qt.rgba(0.10, 0.10, 0.18, 0.55) : Qt.rgba(0.07, 0.09, 0.11, 0.92)
+    readonly property color glassBorder: glass ? Qt.rgba(1, 1, 1, 0.10) : border
+    readonly property string wallpaper: _st.wallpaper || ""
     readonly property int row: 24         // listasor magassága
 }

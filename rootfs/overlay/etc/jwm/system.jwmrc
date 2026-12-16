@@ -14,9 +14,12 @@
         <Separator/>
         <Restart label="Ablakkezelő újraindítása"/>
     </RootMenu>
-    <Desktops width="2" height="1">
+    <!-- 0.0.88: négy asztal 2×2-es rácsban (István látványterve: az áttekintő 2×2) -->
+    <Desktops width="2" height="2">
         <Desktop name="1"/>
         <Desktop name="2"/>
+        <Desktop name="3"/>
+        <Desktop name="4"/>
     </Desktops>
     <!-- a Fúzió Shell ablakai (panel, irányítópult, Start menü, értesítések) minden asztalon -->
     <Group>
@@ -79,6 +82,10 @@
     <Key mask="CA" key="#">desktop#</Key>
     <Key mask="CAS" key="Left">sendl</Key>
     <Key mask="CAS" key="Right">sendr</Key>
+    <Key mask="CA" key="Up">udesktop</Key>
+    <Key mask="CA" key="Down">ddesktop</Key>
+    <Key mask="CAS" key="Up">sendu</Key>
+    <Key mask="CAS" key="Down">sendd</Key>
     <Key mask="CA" key="v">exec:fusion-shell clip</Key>
     <Key mask="CA" key="k">exec:fusion-shell screen-off</Key>
     <Key key="XF86ScreenSaver">exec:fusion-shell screen-off</Key>

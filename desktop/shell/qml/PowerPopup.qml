@@ -5,8 +5,9 @@ import FusionUI
 
 Rectangle {
     id: pp
-    color: Theme.bg
-    border.color: Theme.border
+    color: Theme.glassBg
+    radius: Theme.glass ? 14 : 0
+    border.color: Theme.glassBorder
     focus: true
     Keys.onEscapePressed: shell.togglePopup("power")
     property string confirm: ""

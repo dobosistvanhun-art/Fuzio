@@ -9,6 +9,17 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.88: arculat István látványterve szerint
+- **István döntései:** a látványterve az irány (0.0.88 arculat, 0.0.89 saját színes ikonkészlet, 0.0.90 rendszerfigyelő
+  + Hardver-oldal); alap kiemelőszín az ibolya (`#8b7cf6`). Az architekturális auditot (Claude Doc, 0.0.87) elfogadta.
+- Háttérkép (`desktop/wallpapers/`, `tools/make-wallpapers.py`), áttetsző Shell-panelek (csak futó picommal;
+  `glx`-nél `dual_kawase` elmosás), nagyobb dokk (`DOCK_HEIGHT = 78`), programtár oldalsávval, négy asztal 2×2
+  (JWM + áttekintő), kör alakú mérők; Beállítások → Asztal → Megjelenés: háttérkép, elmosás; `fusion-style set
+  wallpaper|blur`. Javítás: az áttetsző QQuickView mélységpuffert kap (különben a képek eltűntek).
+- Próba (felhőben, Xvfb + JWM + picom xrender): képernyőképek, 4 asztal, háttérkép-csere, `jwm -p`, Beállítások
+  önteszt, hwprobe 43/43, API 79/79. **Nem próbált:** ZBook (elmosás glx-szel Nouveau-n, sebesség; 470), QEMU-build.
+- Ellenőrzés: `docs/W8-arculat.md`.
+
 ## 2026-12-15 — 0.0.87: COSMIC-szerű asztal X11-en
 - ZBook 0.0.86: Nouveau, `0a` a bootkor és ébredés után, csak NVK, NumLock — mind rendben (István). Egyhetes próbaüzem fut.
 - **István döntései:** a COSMIC (csak Wayland) nem jön, az X11 + JWM marad, de „mintha COSMIC lenne”; elemek: megjelenés,

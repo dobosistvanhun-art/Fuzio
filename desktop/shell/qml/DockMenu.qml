@@ -4,8 +4,9 @@ import FusionUI
 
 Rectangle {
     id: dm
-    color: Theme.bg
-    border.color: Theme.border
+    color: Theme.glassBg
+    radius: Theme.glass ? 14 : 0
+    border.color: Theme.glassBorder
     focus: true
     Keys.onEscapePressed: shell.togglePopup("dockmenu")
     readonly property var it: shell.dockMenuItem && shell.dockMenuItem.key ? shell.dockMenuItem : ({ windows: [], name: "", appId: "", pinned: false, key: "" })

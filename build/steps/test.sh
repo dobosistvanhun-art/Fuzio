@@ -305,9 +305,10 @@ step_test() {
             _check "$log" "FUSION-M6: SHELL ready=yes .*panel=1 .*menu=1" "Fúzió Shell: panel és Start menü" || ok_run=0
             _check "$log" 'FUSION-M6: USERDIRS XDG_DOWNLOAD_DIR="$HOME/Letöltések" dir=van' "Letöltések mappa (XDG)" || ok_run=0
             _check "$log" "FUSION-M6: FLATPAK-DL path=/home/fusion/Letöltések host=/home/fusion/Letöltések/fusion-flatpak-letoltes.AppImage" "Flatpak-program letöltése a valódi Letöltések mappába" || ok_run=0
-            _check "$log" "FUSION-M6: X11 _NET_WM_WINDOW_TYPE_DOCK top=34 dock=66 dockview=1" "felső sáv (34 px) és dokk (66 px sáv), mindkettő foglal" || ok_run=0
+            _check "$log" "FUSION-M6: X11 _NET_WM_WINDOW_TYPE_DOCK top=34 dock=78 dockview=1" "felső sáv (34 px) és dokk (78 px sáv), mindkettő foglal" || ok_run=0
             _check "$log" "FUSION-M6: COSMIC library=1/library overview=1/overview keys=2 dock=[1-9]" "programtár (Super+A), áttekintő (Super+W), dokk" || ok_run=0
             _check "$log" "FUSION-M6: STYLE picom=fut mode=xrender include=van" "megjelenés: kompozitor (picom, a VM-profilban XRender), JWM-stílus" || ok_run=0
+            _check "$log" "FUSION-M6: ARCULAT wallpaper=ibolya glass=igen file=van desktops=4" "arculat: háttérkép, áttetsző panelek (picom fut), négy asztal" || ok_run=0
             _check "$log" "FUSION-M6: NOTIFY rc=0 last=Fúzió önteszt toasts=[1-9]" "értesítés a D-Buson (org.freedesktop.Notifications) → buborék" || ok_run=0
             _check "$log" "FUSION-FILES: RESULT ok" "Fájlkezelő: másolás, mozgatás, törlés, archívumok, keresés, összehasonlítás" || ok_run=0
             _check "$log" "FUSION-M6: FILES window=1" "Fájlkezelő ablak" || ok_run=0
@@ -361,7 +362,7 @@ step_test() {
             _check "$log" "FUSION-M6: SETTINGS window=1 .*switched=1" "Beállítások ablak, egy példány (oldalváltás)" || ok_run=0
             _check "$log" "FUSION-T1: TERMINAL window=1 .*cmd=TERM-OK class=lxterminal conf=1 hu=van" "Terminál (LXTerminal): ablak, parancs, Fúzió-színek, magyar menü" || ok_run=0
             _check "$log" "FUSION-T1: TASKICONS files=True settings=True terminal=True" "tálca: a futó programok ikonjai" || ok_run=0
-            _check "$log" "FUSION-T1: DESKTOPS count=2 moved=1 cur=1 shell=1/2 panel=True back=0" "két asztal: váltás, ablak áthelyezése, a panel minden asztalon (JWM + Fúzió Shell)" || ok_run=0
+            _check "$log" "FUSION-T1: DESKTOPS count=4 moved=1 cur=1 shell=1/4 panel=True back=0" "négy asztal (2×2): váltás, ablak áthelyezése, a panel minden asztalon (JWM + Fúzió Shell)" || ok_run=0
             _check "$log" "FUSION-T1: CLIPS count=[2-9][0-9]* popup=clip viewable=1 key=1" "vágólap-előzmények: a másolások megmaradnak, Ctrl+Alt+V megnyitja" || ok_run=0
             _check "$log" "FUSION-T1: SCREENSHOT n=2 \([0-9]*x[0-9]*\),[0-9]*x[0-9]* screen=\1 keys=3" "képernyőkép: teljes képernyő és ablak, PNG a Képek/Képernyőképek mappába" || ok_run=0
             _check "$log" "FUSION-T1: FILESEARCH n=[1-9][0-9]* hit=~/Projektek/kereso/Fúzió keresőpróba.txt menu=1" "gyorskereső: a Start menü fájlokat is talál" || ok_run=0

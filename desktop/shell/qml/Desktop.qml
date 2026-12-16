@@ -1,11 +1,22 @@
 // Fúzió — irányítópult az asztalon: egy pillantásra minden fontos állapot
 // (lézer, 3D nyomtató, hálózat, rendszer, meghajtók) és gyorsindítás. Nem csicsás: kártyák, szöveg, sávok.
+// 0.0.88 (István látványterve): az egész képernyőn, alul a háttérkép (Beállítások → Asztal → Megjelenés); a kártyák
+// áttetszők, ha a kompozitor fut; a Rendszer kártyán kör alakú mérők. Kikapcsolt irányítópultnál csak a háttérkép látszik.
 import QtQuick
 import FusionUI
 
 Rectangle {
     id: desk
     color: dash.bg
+
+    Image {
+        anchors.fill: parent
+        source: Theme.wallpaper
+        visible: source != "" && status === Image.Ready
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        sourceSize.width: desk.width
+    }
 
     component Card: Rectangle {
         id: card
@@ -14,7 +25,7 @@ Rectangle {
         property color accent: Theme.accent
         default property alias content: body.data
         width: 360; height: body.implicitHeight + 54
-        color: Qt.rgba(0.07, 0.09, 0.11, 0.92); border.color: Theme.border; radius: Theme.radius
+        color: Theme.glassCard; border.color: Theme.glassBorder; radius: Theme.glass ? 14 : Theme.radius
         Row {
             x: 14; y: 12; spacing: 8
             FIcon { name: card.icon; size: 18; anchors.verticalCenter: parent.verticalCenter }
@@ -36,20 +47,55 @@ Rectangle {
         width: parent ? parent.width : 300; height: 6; radius: 3; color: "#243040"
         Rectangle { width: parent.width * Math.max(0, Math.min(100, parent.pct)) / 100; height: parent.height; radius: 3; color: parent.fill }
     }
+    // kör alakú mérő (0.0.88): gyűrű a százalékkal, alatta a felirat
+    component Gauge: Item {
+        id: g
+        property real pct: 0
+        property string label: ""
+        property string value: Math.round(pct) + "%"
+        property color fill: pct > 90 ? Theme.danger : (pct > 75 ? Theme.warn : Theme.accent)
+        width: 74; height: 96
+        Canvas {
+            id: ring
+            width: 70; height: 70; anchors.horizontalCenter: parent.horizontalCenter
+            property real p: Math.max(0, Math.min(100, g.pct))
+            property color c: g.fill
+            onPChanged: requestPaint()
+            onCChanged: requestPaint()
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.reset()
+                ctx.lineWidth = 7
+                ctx.lineCap = "round"
+                ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.10)
+                ctx.beginPath(); ctx.arc(35, 35, 30, 0, 2 * Math.PI); ctx.stroke()
+                if (p > 0) {
+                    ctx.strokeStyle = c
+                    ctx.beginPath(); ctx.arc(35, 35, 30, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * p / 100); ctx.stroke()
+                }
+            }
+            Text { anchors.centerIn: parent; text: g.value; color: Theme.text; font.family: Theme.font; font.pixelSize: 14; font.bold: true }
+        }
+        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 76; text: g.label; color: Theme.dim
+               font.family: Theme.font; font.pixelSize: 11 }
+    }
     component Dot: Rectangle { property bool on: false; width: 9; height: 9; radius: 4.5; color: on ? Theme.ok : "#4b5563" }
 
-    // fejléc: óra, dátum, verzió
+    // fejléc: óra, dátum, verzió (a felső sáv alatt)
     Column {
-        x: 40; y: 32; spacing: 2
+        visible: dash.on
+        x: 40; y: shell.topBand + 26; spacing: 2
         Text { text: shell.clock.time || ""; color: Theme.text; font.family: Theme.font; font.pixelSize: 46; font.weight: Font.Light }
         Text { text: shell.clock.long || ""; color: Theme.dim; font.family: Theme.font; font.pixelSize: 15 }
     }
-    Text { anchors.right: parent.right; anchors.rightMargin: 40; y: 40; text: dash.system.version || ""; color: "#4b5563"
+    Text { visible: dash.on; anchors.right: parent.right; anchors.rightMargin: 40; y: shell.topBand + 34
+           text: dash.system.version || ""; color: Theme.glass ? Qt.rgba(1, 1, 1, 0.45) : "#4b5563"
            font.family: Theme.font; font.pixelSize: 13 }
 
     Flow {
         id: dflow
-        x: 40; y: 130; width: parent.width - 80; spacing: 16
+        visible: dash.on
+        x: 40; y: shell.topBand + 110; width: parent.width - 80; spacing: 16
 
         // --- lézer ---
         Card {
@@ -113,17 +159,25 @@ Rectangle {
             id: sc
             title: "Rendszer"; icon: "chip"
             property var s: dash.system
-            KV { k: "Processzor"; v: (sc.s.cpuPct || 0) + " %  (terhelés " + (sc.s.load || "0") + ")" + (sc.s.temp ? "   ·   " + sc.s.temp : "") }
-            Bar { pct: sc.s.cpuPct || 0 }
-            KV { k: "Memória"; v: (sc.s.mem || "") + "  (" + (sc.s.memPct || 0) + " %)" }
-            Bar { pct: sc.s.memPct || 0 }
+            readonly property bool hasBat: !!(sc.s.battery && sc.s.battery.text)
+            // kör alakú mérők: processzor, memória, rendszerlemez, akku (ha nincs: hőfok)
+            Row {
+                spacing: (parent.width - 4 * 74) / 3
+                Gauge { pct: sc.s.cpuPct || 0; label: "Processzor" }
+                Gauge { pct: sc.s.memPct || 0; label: "Memória" }
+                Gauge { pct: (sc.s.data && sc.s.data.pct) || 0; label: "Lemez" }
+                Gauge { visible: sc.hasBat; pct: (sc.s.battery && sc.s.battery.pct) || 0; label: "Akku"
+                        fill: pct < 15 ? Theme.danger : (pct < 30 ? Theme.warn : Theme.ok) }
+                Gauge { visible: !sc.hasBat; pct: Math.min(100, sc.s.tempC || 0); label: "Hőfok"
+                        value: sc.s.tempC ? sc.s.tempC + "°" : "—"
+                        fill: pct > 85 ? Theme.danger : (pct > 70 ? Theme.warn : Theme.ok) }
+            }
+            KV { k: "Processzor"; v: "terhelés " + (sc.s.load || "0") + (sc.s.temp ? "   ·   " + sc.s.temp : "") }
+            KV { k: "Memória"; v: sc.s.mem || "" }
             // akkumulátor (csak ha van) — alacsony töltöttségnél sárga / piros
-            KV { visible: !!(sc.s.battery && sc.s.battery.text); k: "Akkumulátor"; v: (sc.s.battery && sc.s.battery.text) || "" }
-            Bar { visible: !!(sc.s.battery && sc.s.battery.text); pct: (sc.s.battery && sc.s.battery.pct) || 0
-                  fill: pct < 15 ? Theme.danger : (pct < 30 ? Theme.warn : Theme.ok) }
+            KV { visible: sc.hasBat; k: "Akkumulátor"; v: (sc.s.battery && sc.s.battery.text) || "" }
             KV { visible: !!(sc.s.battery && sc.s.battery.health); k: "Akku állapota"; v: (sc.s.battery && sc.s.battery.health) || "" }
             KV { k: "Rendszerlemez"; v: (sc.s.data && sc.s.data.free) ? (sc.s.data.free + " szabad / " + sc.s.data.total) : "—" }
-            Bar { pct: (sc.s.data && sc.s.data.pct) || 0 }
             KV { visible: !!(sc.s.store && sc.s.store.free); k: "Tárhely"; v: (sc.s.store && sc.s.store.free) ? (sc.s.store.free + " szabad / " + sc.s.store.total) : "" }
             Bar { visible: !!(sc.s.store && sc.s.store.free); pct: (sc.s.store && sc.s.store.pct) || 0 }
             KV { k: "Bekapcsolva"; v: sc.s.uptime || "" }
@@ -155,9 +209,9 @@ Rectangle {
                     model: [{ id: "", name: "Összes" }].concat(pg.groupsUsed)
                     Rectangle {
                         height: 26; width: ct.implicitWidth + 22; radius: 13
-                        color: pg.group === modelData.id ? Theme.accent : (cma.containsMouse ? Theme.hover : "#1c2530")
+                        color: pg.group === modelData.id ? Theme.accent : (cma.containsMouse ? Theme.hover : (Theme.glass ? Qt.rgba(1, 1, 1, 0.08) : "#1c2530"))
                         Text { id: ct; anchors.centerIn: parent; text: modelData.name; font.family: Theme.font; font.pixelSize: 12
-                               color: pg.group === modelData.id ? "#0b0f14" : Theme.text }
+                               color: pg.group === modelData.id ? "white" : Theme.text }
                         MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; onClicked: pg.group = modelData.id }
                     }
                 }

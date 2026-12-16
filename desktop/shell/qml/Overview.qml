@@ -1,13 +1,13 @@
-// Fúzió — asztalok áttekintése (0.0.87, COSMIC-szerű; Super+W)
+// Fúzió — asztalok áttekintése (0.0.87, COSMIC-szerű; Super+W; 0.0.88: 2×2-es rács, négy asztal)
 // Minden asztal kicsinyített képe és az ablakai. Kattintás az asztalra: oda vált · kattintás egy ablakra: előre hozza ·
-// egy ablakot egy másik asztalra húzva oda kerül · Esc / Super+W: bezárás · ← / →: asztal választása, Enter: váltás.
+// egy ablakot egy másik asztalra húzva oda kerül · Esc / Super+W: bezárás · nyilak: asztal választása, Enter: váltás.
 // A nem aktuális asztal képe az utolsó ott-tartózkodáskor készült.
 import QtQuick
 import FusionUI
 
 Rectangle {
     id: ov
-    color: "#0a0e13"
+    color: Theme.glass ? Qt.rgba(0.03, 0.03, 0.07, Theme.blur ? 0.72 : 0.90) : "#0a0e13"
     focus: true
     property int sel: shell.desktop
     property var drag: null          // a húzott ablak
@@ -16,6 +16,8 @@ Rectangle {
     Keys.onEscapePressed: shell.hideMenu()
     Keys.onLeftPressed: sel = Math.max(0, sel - 1)
     Keys.onRightPressed: sel = Math.min(shell.desktopCount - 1, sel + 1)
+    Keys.onUpPressed: if (sel - cols >= 0) sel -= cols
+    Keys.onDownPressed: if (sel + cols < shell.desktopCount) sel += cols
     Keys.onReturnPressed: shell.overviewPick(sel)
     Keys.onEnterPressed: shell.overviewPick(sel)
     MouseArea { anchors.fill: parent; onClicked: shell.hideMenu() }
@@ -26,14 +28,20 @@ Rectangle {
            text: "Kattints egy asztalra a váltáshoz · húzz át egy ablakot egy másik asztalra · Esc: bezárás"
            color: Theme.dim; font.family: Theme.font; font.pixelSize: 13 }
 
-    readonly property int cardW: Math.min(560, (width - 80 - (shell.desktopCount - 1) * 32) / Math.max(1, shell.desktopCount))
-    readonly property int cardH: Math.round(cardW * height / width)
+    // négy asztalnál 2×2, kevesebbnél egy sor; a kártya akkora, hogy a sorok (kép + felirat + ablakok) elférjenek
+    readonly property int cols: shell.desktopCount > 2 ? 2 : Math.max(1, shell.desktopCount)
+    readonly property int rows: Math.ceil(shell.desktopCount / cols)
+    readonly property real aspect: height / Math.max(1, width)
+    readonly property int cardW: Math.max(120, Math.min(620, (width - 80 - (cols - 1) * 40) / cols,
+                                                        ((height - 150 - rows * 92) / rows) / aspect))
+    readonly property int cardH: Math.round(cardW * aspect)
 
-    Row {
+    Grid {
         id: cards
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.max(120, (ov.height - ov.cardH) / 2 - 140)
-        spacing: 32
+        y: 112
+        columns: ov.cols
+        columnSpacing: 40; rowSpacing: 14
         Repeater {
             id: rep
             model: shell.desktopCount
@@ -45,7 +53,7 @@ Rectangle {
                 Rectangle {
                     id: card
                     width: ov.cardW; height: ov.cardH; radius: Theme.radius + 4
-                    color: Theme.panel
+                    color: Theme.glass ? Qt.rgba(0.08, 0.08, 0.15, Theme.blur ? 0.6 : 0.95) : Theme.panel
                     border.width: index === shell.desktop || index === ov.sel || index === ov.hover ? 3 : 1
                     border.color: index === ov.hover ? Theme.ok : (index === ov.sel ? Theme.accent : (index === shell.desktop ? Theme.accentDim : Theme.border))
                     clip: true
@@ -67,7 +75,7 @@ Rectangle {
                        font.bold: index === shell.desktop }
                 // az asztal ablakai: kattintás előre hozza, húzással másik asztalra kerül
                 Flow {
-                    width: ov.cardW; spacing: 6
+                    width: ov.cardW; spacing: 6; height: Math.min(implicitHeight, 70); clip: true
                     Repeater {
                         model: col.wins
                         Rectangle {
