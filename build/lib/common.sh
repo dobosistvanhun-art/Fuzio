@@ -90,3 +90,28 @@ rm_work() {
     fi
     rm -rf --one-file-system "$dir"
 }
+
+# mmdebstrap újrapróbálással (0.0.98). Az Ubuntu tükrei (archive. és security.ubuntu.com) mögött több szerver van;
+# 2026-12-16-án egy részük órákig 404-et adott a python3.12 …0.19 csomagjaira, miközben az index már felsorolta őket —
+# ugyanaz a kérés egy másik szervernél 200. Ezért: az apt maga is újrapróbál (Acquire::Retries), és ha a letöltés így is
+# elakad („Failed to fetch”), az egész mmdebstrap legfeljebb háromszor fut (a félkész célkönyvtár törlődik). Más hiba
+# (pl. egy hook) nem ismétlődik. Minden build-lépés (rendszerkép, Core, Wine, ICU, nyomtató, driverek) ezt hívja.
+mmdebstrap() {
+    local attempt rc log target="" i args=("$@")
+    for ((i = 0; i < ${#args[@]} - 1; i++)); do
+        [ "${args[i]}" = noble ] && { target="${args[i + 1]}"; break; }
+    done
+    log=$(mktemp)
+    for attempt in 1 2 3; do
+        command mmdebstrap --aptopt='Acquire::Retries "5"' "$@" 2>&1 | tee "$log"
+        rc=${PIPESTATUS[0]}
+        [ "$rc" -eq 0 ] && { rm -f "$log"; return 0; }
+        grep -q "Failed to fetch" "$log" || break
+        [ "$attempt" -lt 3 ] || break
+        warn "az Ubuntu-tükör egy fájlt nem adott (404 / megszakadt) — újrapróbálás ($((attempt + 1))/3) ${FUSION_RETRY_SLEEP:-30} mp múlva"
+        sleep ${FUSION_RETRY_SLEEP:-30}
+        if [ -n "$target" ] && [ -d "$target" ]; then rm -rf "$target"; fi
+    done
+    rm -f "$log"
+    return "$rc"
+}

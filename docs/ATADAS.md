@@ -9,6 +9,18 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.98: hiányzó kernelmodulok (hőmérők, kártyaolvasó …)
+- István (0.0.96, Hardver oldal): acpitz temp3/temp4 85 °C, a „Hőfok” „–”; kérdés: lassul-e tőle a gép.
+- Ok: a 0.0.89-es modul-alaplista a 6.8-as linux-modules csomagból készült — ami a 6.8-ban a modules-extra-ban volt
+  (coretemp, x86_pkg_temp_thermal, rtsx_pci, sdhci-pci, mmc_block, mei_me, i2c-i801, lpc_ich, intel_rapl_msr,
+  intel_cstate, hp_accel, r8169 …), az 0.0.89 óta nincs a képben. Javítás: `KERNEL_MODULE_DIRS` (build.conf,
+  `build/steps/rootfs.sh`): mappánként minden modul. Szimulálva a 7.0-s fán: 2339 modul, 58 MB (előtte 1054 / 40 MB).
+- A ZBookon a build az `archive.ubuntu.com`-on is 404-et kapott (a tükör mögötti szerverek egy része még régi; ugyanaz
+  a kérés máshol 200). Javítás: `build/lib/common.sh` — `mmdebstrap` burkoló: `Acquire::Retries "5"`, és „Failed to
+  fetch” esetén legfeljebb 3 teljes futás. A felhőben a Core-build közben ugyanez a 404 jött (4 csomag), az apt
+  újrapróbálása megoldotta: siker. A 3-szoros futás hamis mmdebstrap-pal kipróbálva.
+- **Nem próbált:** a ZBookon (coretemp-érték, SD-kártya), a teljes rendszerkép-build.
+
 ## 2026-12-16 — 0.0.97: Fusion Core — Storage modul (C++)
 - ZBook a 0.0.96-tal: **minden működik** (István, 18:24; előtte egy átmeneti Ubuntu-hiba: a python3.12 biztonsági
   frissítés közzététele közben 404 a security.ubuntu.com-on — később magától rendben lett).

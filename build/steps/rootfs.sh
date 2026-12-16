@@ -98,6 +98,15 @@ step_rootfs() {
     FUSION_FLUIDD_CONFIG=$(printer_src_dir fluidd-config "$FLUIDD_CONFIG_COMMIT")
     FUSION_EXTRA_ROOT="$CACHE_DIR/root"
     [ -d "$FUSION_EXTRA_ROOT/lib/modules/$KERNEL_ABI" ] || die "hiányzik a kicsomagolt kernel — előbb: build/fusion-build fetch"
+    # 0.0.98: a build.conf KERNEL_MODULE_DIRS mappáinak minden modulja (általános hardvertámogatás: hőmérők, kártyaolvasó …)
+    local kd dirmods=""
+    for kd in ${KERNEL_MODULE_DIRS:-}; do
+        [ -d "$FUSION_EXTRA_ROOT/lib/modules/$KERNEL_ABI/kernel/$kd" ] || die "nincs ilyen kernelmodul-mappa: $kd (KERNEL_MODULE_DIRS)"
+        dirmods="$dirmods $(find "$FUSION_EXTRA_ROOT/lib/modules/$KERNEL_ABI/kernel/$kd" -name '*.ko*' -printf '%f\n' \
+                             | sed 's/\.ko.*$//' | tr '\n' ' ')"
+    done
+    info "kernelmodul-mappák: ${KERNEL_MODULE_DIRS:-–} ($(echo $dirmods | wc -w) modul)"
+    FUSION_BASE_MODULES="$FUSION_BASE_MODULES $dirmods"
     export FUSION_ROOT FUSION_VERSION FUSION_MILESTONE KERNEL_ABI FUSION_NVIDIA_KO NVIDIA_MODULES FUSION_BASE_MODULES FUSION_CORE_BUILD \
            FUSION_EXTRA_ROOT EXTRA_MODULES FIRMWARE_FILES FUSION_WINE_BUILD FUSION_WINE_ID FUSION_ICU_BUILD \
            FUSION_PRINTER_BUILD FUSION_PRINTER_ID FUSION_WEBUI_DIR WEBUI_ZIPS FUSION_MAINSAIL_CONFIG FUSION_FLUIDD_CONFIG
