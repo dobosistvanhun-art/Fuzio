@@ -9,6 +9,13 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.92: a 7.0-s indítási hiba javítva (üres initramfs-modullista)
+- A 0.0.91 kiírása a ZBookon: `modulok:` üres, `lemezek: nincs`. Ok: `_resolve_modules` a `pipefail` alatt a 7.0-ban
+  beépített `xhci-pci`-nél csendben kilépett (folyamat-behelyettesítésben) → üres lista, nincs `ahci`.
+- Javítás: `build/steps/build.sh` (`|| true`, a feloldás külön lépés, hibája / üres lista = `die`). Felhőben a valódi
+  `_make_initramfs`-szel + QEMU AHCI: 9 modul, a FUSION_A/B/DATA látszik. **A ZBookon még nem próbált.**
+- István: a mentőhéjban az AltGr (pl. `|`) nem megy — ott amerikai a kiosztás (nyitott, ha kéri: magyar kiosztás).
+
 ## 2026-12-16 — 0.0.91: hibakeresés a 7.0-s indítási hibához, letöltő-javítás
 - ZBook, 0.0.90 (fénykép): „A rendszerkép partíciója nem található (FUSION_B)” a próba-indításnál → a 0.0.88-ra
   esik vissza. A build előtte a 166 MB-os modulcsomagnál `curl: (18)`-cal megszakadt (kézi letöltéssel ment tovább).

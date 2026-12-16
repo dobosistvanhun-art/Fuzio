@@ -56,3 +56,12 @@
   partíciók, boot-lemez, a kernelnapló SATA-sorai), és Enterrel mentőhéj kérhető (`dmesg | less`). A következő
   lépés a ZBook képernyőjének fényképe ezzel a kiírással.
 - A letöltő javítása: haladás 15 mp-enként, akadásnál újrapróbálás és folytatás (`curl -C -`).
+
+## 0.0.92 — megvan az ok
+- A 0.0.91 kiírása a ZBookon (fénykép): `modulok:` üres, `lemezek: nincs` — vagyis az initramfs egyetlen modult sem
+  töltött be (nem a betöltés hibázott: a „nem töltődött be” sor sincs ott).
+- Ok: `_resolve_modules` (`build/steps/build.sh`) a `set -euo pipefail` alatt: a `line=$(grep … | head -n1)` a nem
+  talált modulnál (a 7.0-ban beépített `xhci-pci`) hibával tér vissza → a függvény kilép, mielőtt a beépített modult
+  átugorná; mivel folyamat-behelyettesítésben futott (`done < <(…)`), a build nem állt meg, csak üres listát kapott.
+  A felhős QEMU-próbám `pipefail` nélkül futott, ezért ott nem jött elő.
+- Javítás: `|| true` a keresésnél; a feloldás külön lépésben, hibája és az üres lista `die`.

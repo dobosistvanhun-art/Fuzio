@@ -8,7 +8,9 @@ _resolve_modules() {
     local order=()
     _visit() {
         local m="$1" path line deps d
-        line=$(grep -E "/${m//-/[-_]}\.ko(\.zst)?:" "$moddir/modules.dep" | head -n1)
+        # „|| true”: a pipefail miatt a nem talált modul (pl. a 7.0-ban beépített xhci-pci) különben csendben
+        # megszakította az egész feloldást — üres modullistával a ZBook nem látta a lemezt (0.0.90–0.0.91)
+        line=$(grep -E "/${m//-/[-_]}\.ko(\.zst)?:" "$moddir/modules.dep" | head -n1 || true)
         if [ -z "$line" ] && grep -qE "/${m//-/[-_]}\.ko$" "$moddir/modules.builtin" 2>/dev/null; then
             return              # a kernelbe épített (pl. a 7.0-ban az xhci-pci) — nincs mit betölteni
         fi
@@ -56,8 +58,11 @@ _make_initramfs() {
     # kernelmodulok, kicsomagolva (a busybox insmod nem tud zstd-t)
     local moddir="$root/lib/modules/$KERNEL_ABI"
     [ -f "$moddir/modules.dep" ] || depmod -b "$root" "$KERNEL_ABI"
-    local rel base mods
+    local rel base mods resolved
     read -r -a mods <<< "$modlist"
+    # külön lépésben (nem folyamat-behelyettesítéssel), hogy a feloldás hibája megállítsa a buildet
+    resolved=$(_resolve_modules "$moddir" "${mods[@]}") || die "a kernelmodulok feloldása nem sikerült ($modlist)"
+    [ -n "$resolved" ] || die "üres a kernelmodul-lista ($modlist)"
     : > "$ir/lib/modules/fusion/modules.order"
     while read -r rel; do
         base=$(basename "$rel"); base=${base%.zst}
@@ -67,7 +72,7 @@ _make_initramfs() {
             cp "$moddir/$rel" "$ir/lib/modules/fusion/$base"
         fi
         echo "$base" >> "$ir/lib/modules/fusion/modules.order"
-    done < <(_resolve_modules "$moddir" "${mods[@]}")
+    done <<< "$resolved"
     info "modulok: $(tr '\n' ' ' < "$ir/lib/modules/fusion/modules.order")"
     (cd "$ir" && find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc -R 0:0 --quiet) \
         | zstd -q -19 -T0 > "$outfile"
