@@ -148,7 +148,8 @@ def selftest():
     """{"python": "ok:python", "cpp": "ok:cpp" | "nincs", "qml": "ok" | "hiba:…", "session": "ok:cpp" | "hiba:…",
         "network": "ok:<Wi-Fi-állapot>" | "nincs" (Python-változat) | "hiba:…",
         "devices": "ok:<szerepek száma>" | "nincs" (Python-változat) | "hiba:…",
-        "storage": "ok:<kötetek száma>" | "nincs" (Python-változat) | "hiba:…"}"""
+        "storage": "ok:<kötetek száma>" | "nincs" (Python-változat) | "hiba:…",
+        "graphics": "ok:<csatlakoztatott kijelzők>" | "nincs" (Python-változat) | "hiba:…"}"""
     res = {}
     bus, address = _private_bus()
     try:
@@ -164,14 +165,17 @@ def selftest():
             "app = QGuiApplication(sys.argv)\n"
             f"e = QQmlEngine(); e.addImportPath({QML_DIR!r})\n"
             "c = QQmlComponent(e)\n"
-            "c.setData(b'import QtQuick\\nimport Fusion.Core\\nItem { property bool ok: Power.available }', QUrl('file:///t.qml'))\n"
+            # 0.0.99: az adat is legyen olvasható (a Power.state üres, ha a QML-modul nem tudja kibontani az értéket —
+            # 0.0.94–0.0.98: kettős variáns a C++-változatból), és ha van C++-változat, azzal (a képben az az alap)
+            "c.setData(b'import QtQuick\\nimport Fusion.Core\\nItem { property bool ok: Power.available && Power.state.length > 0 }', QUrl('file:///t.qml'))\n"
             "o = c.create()\n"
             "if o is None:\n    print('hiba:' + ';'.join(x.toString() for x in c.errors())[:120]); sys.exit(0)\n"
             "def done():\n    print('ok' if o.property('ok') else 'hiba:nincs-adat'); app.quit()\n"
             "QTimer.singleShot(3000, done)\n"
             "app.exec()\n")
-        p = subprocess.Popen([sys.executable, "-s", os.path.join(CORE_DIR, "fusiond.py")],
-                             env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address), stderr=subprocess.DEVNULL)
+        impl_cmd = ([os.path.join(CORE_DIR, "fusiond-cpp")] if cpp_available()
+                    else [sys.executable, "-s", os.path.join(CORE_DIR, "fusiond.py")])
+        p = subprocess.Popen(impl_cmd, env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address), stderr=subprocess.DEVNULL)
         try:
             r = subprocess.run([sys.executable, "-s", "-c", code], capture_output=True, text=True, timeout=30,
                                env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, QT_QPA_PLATFORM="offscreen"))
@@ -205,6 +209,12 @@ def selftest():
             res["storage"] = "ok:%d" % len(st.get("Volumes", []))
         except Exception:
             res["storage"] = "nincs" if impl == "python" else "hiba:nincs-storage"
+        # 0.0.100: a Graphics modul — a csatlakoztatott kijelzők száma (a képben legalább a gép saját kijelzője)
+        try:
+            gx = _get_all(conn, "/org/fusionos/Core/Graphics", "org.fusionos.Core.Graphics")
+            res["graphics"] = "ok:%d" % int(gx.get("ConnectedOutputs", 0))
+        except Exception:
+            res["graphics"] = "nincs" if impl == "python" else "hiba:nincs-graphics"
     except Exception as e:
         res["session"] = "hiba:" + str(e)[:80]
     return res

@@ -14,7 +14,7 @@ endif()
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core DBus Qml)
 
 # --- a szolgáltatás ---
-qt_add_executable(fusiond-cpp fusiond.cpp network.cpp network.h devices.cpp devices.h storage.cpp storage.h)
+qt_add_executable(fusiond-cpp fusiond.cpp network.cpp network.h devices.cpp devices.h storage.cpp storage.h graphics.cpp graphics.h)
 target_link_libraries(fusiond-cpp PRIVATE Qt6::Core Qt6::DBus)
 target_compile_definitions(fusiond-cpp PRIVATE FUSION_CORE_XML="/usr/lib/fusion/desktop/core/dbus/org.fusionos.Core.xml"
                                                FUSION_CORE_XML_SRC="${CMAKE_CURRENT_SOURCE_DIR}/../dbus/org.fusionos.Core.xml")

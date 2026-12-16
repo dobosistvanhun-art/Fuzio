@@ -96,6 +96,19 @@ def main():
                               GLib.Variant("(ss)", ("org.fusionos.Core", "Modules")), GLib.VariantType("(v)"), 0, 2000,
                               None).unpack()[0]
         check("a Modules listában a Devices", "Devices" in mods, mods)
+        # 0.0.99: a GetAll a{sv}-je egyszeres variáns legyen — 0.0.94–0.0.98 között kettős volt (<<true>>), a Fusion.Core
+        # QML-modul ezt nem bontotta ki, és az irányítópult „nincs akku / Hőfok —” állapotot mutatott
+        nested = []
+        for path, iface in (("/org/fusionos/Core/Power", "org.fusionos.Core.Power"),
+                            ("/org/fusionos/Core/Devices", "org.fusionos.Core.Devices"),
+                            ("/org/fusionos/Core/Hardware", "org.fusionos.Core.Hardware")):
+            raw = conn.call_sync("org.fusionos.Core", path, "org.freedesktop.DBus.Properties", "GetAll",
+                                 GLib.Variant("(s)", (iface,)), GLib.VariantType("(a{sv})"), 0, 2000, None).get_child_value(0)
+            for i in range(raw.n_children()):
+                e = raw.get_child_value(i)
+                if e.get_child_value(1).get_variant().get_type_string() == "v":
+                    nested.append(e.get_child_value(0).get_string())
+        check("GetAll: egyszeres variánsok (nincs <<…>>)", not nested, nested)
         check("indulás: két szerep, egyik sincs csatlakoztatva (nincs /dev/fusion)",
               roles_now() == [("laser", "Lézervágó", False, ""), ("printer", "3D nyomtató", False, "")], roles_now())
         check("Media: üres lista, a(ss)", get_all().get("Media") == [], get_all().get("Media"))

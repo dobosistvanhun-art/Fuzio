@@ -48,7 +48,7 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
 | `Version` | `s` | a Fúzió változata, pl. `0.0.93` |
 | `ApiVersion` | `u` | a szerződés változata (1) |
 | `Implementation` | `s` | `python` vagy `cpp` |
-| `Modules` | `as` | a kiszolgált modulok: `["Devices", "Hardware", "Network", "Power", "Storage"]` (C++), `["Hardware", "Power"]` (Python) |
+| `Modules` | `as` | a kiszolgált modulok: `["Devices", "Graphics", "Hardware", "Network", "Power", "Storage"]` (C++), `["Hardware", "Power"]` (Python) |
 | `Ping() → s` | metódus | él-e; a válasz a megvalósítás neve (méréshez: oda-vissza késés) |
 
 ## org.fusionos.Core.Power
@@ -140,6 +140,26 @@ Tesztelhetőség: `FUSION_CORE_SYSFS`, `FUSION_CORE_UDEV`, `FUSION_CORE_RUN`, `F
 Kliensek: a Fájlok „Ez a gép” listája (0.0.97 óta ebből, és pendrive be / ki, csatolás után magától frissül; a
 Core nélkül az `lsblk` marad), `fusion.core.volumes()`.
 
+## org.fusionos.Core.Graphics (0.0.100, csak a C++-megvalósításban)
+
+Forrás: a Hardware Layer döntése (`/run/fusion/hardware/display.env`, a `fusion-hwprobe` írja; shell-idézésű
+`KULCS='érték'` sorok), a kártyák és a kijelző-csatlakozók a `/sys/class/drm` alól. Események: a udev feldolgozott
+jelzései a `drm` alrendszerre (monitor be / ki), a display.env mappájának változása (inotify); 300 ms-os összevonás,
+lekérdező időzítő nincs. GPU-órajel nincs: a nouveau a debugfs-ben adja, az root-jogot kér.
+Tesztelhetőség: `FUSION_CORE_SYSFS`, `FUSION_CORE_RUN`.
+
+| tag | típus | |
+|---|---|---|
+| `Profile`, `ProfileName` | `s` | a választott kijelzőprofil (pl. `nvidia-nouveau`) |
+| `Status`, `DriverState`, `XorgDriver`, `Message` | `s` | a Hardware Layer állapota, a meghajtó állapota, az Xorg-meghajtó, az üzenet |
+| `Gpus` | `a(sssb)` | (kártya, meghajtó, PCI-azonosító, elsődleges-e) |
+| `Outputs` | `a(ssbbs)` | (csatlakozó pl. `eDP-1`, kártya, csatlakoztatva-e, bekapcsolva-e, javasolt mód) |
+| `ConnectedOutputs` | `i` | a csatlakoztatott kijelzők száma |
+| `Refresh()` | metódus | azonnali újraolvasás |
+
+Kliens: a Shell — külső kijelző csatlakoztatása / leválasztása értesítés; a fedél lecsukásakor a kijelzők száma
+(eddig `xrandr --query` alfolyamat). A Core nélkül marad az xrandr.
+
 ## A modulok
 
 | modul | mit cserél le | forrás (esemény) | állapot |
@@ -149,7 +169,7 @@ Core nélkül az `lsblk` marad), `fusion.core.volumes()`.
 | **Network** | a Shell 5 mp-es `busctl`-hívásai (Wi-Fi) | iwd D-Bus-jelzései, SignalLevelAgent, rtnetlink | **0.0.95: kész (C++)** |
 | **Devices** | a Shell 2 mp-es eszköz- és meghajtó-lekérdezése (lézer, nyomtató, pendrive) | inotify (`/dev/fusion`), a csatolások POLLPRI-jelzése | **0.0.96: kész (C++)** |
 | **Storage** | a Fájlok `lsblk`-hívása (kötetek, pendrive, SD, DATA) | a udev feldolgozott jelzései, a csatolások POLLPRI-jelzése | **0.0.97: kész (C++)** |
-| Graphics | a kijelzőprofil, GPU-órajel | a Hardware Layer állapotfájlja | terv |
+| **Graphics** | a fedélnél az `xrandr`-hívás; a kijelzőprofil olvasása | a udev drm-jelzései, inotify (display.env) | **0.0.100: kész (C++)** |
 | Process | a Feladatkezelő listái | /proc (ritkán) | terv |
 
 ## Kliensek

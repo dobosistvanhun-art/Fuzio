@@ -179,6 +179,8 @@ class Shell(QObject):
         self._wifi = {"state": "?", "ssid": "", "ok": False}
         self._core_net = False          # 0.0.95: a Wi-Fi a Fusion Core jelzéseiből (start_core_net)
         self._core_dev = False          # 0.0.96: az eszközök és a meghajtók a Fusion Core jelzéseiből (start_core_dev)
+        self._core_gfx = False          # 0.0.100: a kijelzők a Fusion Core jelzéseiből (start_core_gfx)
+        self._core_gfx_props = {}
         self._devices = []           # [{"role","name","dev","present"}]
         self._media = []             # [{"name","path"}]
         self._notes = []             # értesítésközpont (legújabb elöl)
@@ -1364,8 +1366,12 @@ class Shell(QObject):
         prev, self._lid = self._lid, state
         if state == "closed" and prev == "open":
             # külső kijelzővel a munka a külső képernyőn folytatódik — ott nem kapcsolunk ki semmit
-            rc, out = ui.run(["xrandr", "--query"], timeout=3)
-            if out.count(" connected") <= 1:
+            if self._core_gfx:                    # 0.0.100: a Core Graphics moduljából, alfolyamat nélkül
+                external = int(self._core_gfx_props.get("ConnectedOutputs", 1)) > 1
+            else:
+                rc, out = ui.run(["xrandr", "--query"], timeout=3)
+                external = out.count(" connected") > 1
+            if not external:
                 ui.run(["xset", "+dpms"], timeout=3)
                 ui.run(["xset", "dpms", "force", "off"], timeout=3)
             names = [d["name"] for d in devs if d["present"]]
@@ -1472,6 +1478,58 @@ class Shell(QObject):
         media = [{"name": m[0], "path": m[1]} for m in p["Media"] if len(m) == 2]
         self.apply_devices(devs, media)
 
+    # --- Fusion Core, Graphics modul (0.0.100): külső kijelző be / ki értesítés, a fedélnél a kijelzők száma ---
+    def start_core_gfx(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusServiceWatcher
+        bus = QDBusConnection.sessionBus()
+        if not bus.isConnected():
+            return
+        bus.connect("org.fusionos.Core", "/org/fusionos/Core/Graphics", "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged", self._core_gfx_changed)
+        self._core_gfx_watch = QDBusServiceWatcher("org.fusionos.Core", bus,
+                                                   QDBusServiceWatcher.WatchModeFlag.WatchForOwnerChange, self)
+        self._core_gfx_watch.serviceOwnerChanged.connect(lambda name, old, new: self._core_gfx_load() if new
+                                                         else setattr(self, "_core_gfx", False))
+        self._core_gfx_load()
+
+    def _core_gfx_load(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusMessage, QDBusPendingCallWatcher
+        m = QDBusMessage.createMethodCall("org.fusionos.Core", "/org/fusionos/Core/Graphics",
+                                          "org.freedesktop.DBus.Properties", "GetAll")
+        m.setArguments(["org.fusionos.Core.Graphics"])
+        self._core_gfx_pending = QDBusPendingCallWatcher(QDBusConnection.sessionBus().asyncCall(m, 10000), self)
+
+        def done(w):
+            from PyQt6.QtDBus import QDBusPendingReply
+            r = QDBusPendingReply(w)
+            v = r.value() if not r.isError() else None
+            if not isinstance(v, dict) or "Outputs" not in v:
+                self._core_gfx = False             # nincs Graphics modul (Python-változat): a fedélnél xrandr
+                return
+            self._core_gfx_props = dict(v)
+            self._core_gfx_props["Outputs"] = self._dbus_rows(v.get("Outputs"))
+            self._core_gfx = True
+        self._core_gfx_pending.finished.connect(done)
+
+    @pyqtSlot("QDBusMessage")
+    def _core_gfx_changed(self, msg):
+        args = msg.arguments()
+        if len(args) < 2 or args[0] != "org.fusionos.Core.Graphics" or not self._core_gfx:
+            return
+        new = dict(args[1])
+        if "Outputs" in new:
+            new["Outputs"] = self._dbus_rows(new["Outputs"])
+            old = {o[0]: o for o in self._core_gfx_props.get("Outputs", []) if len(o) == 5}
+            for o in new["Outputs"]:
+                if len(o) != 5 or o[0] not in old or bool(old[o[0]][2]) == bool(o[2]) or o[0].startswith(("eDP", "LVDS", "DSI")):
+                    continue
+                if o[2]:
+                    self.local_note("display", f"Külső kijelző csatlakoztatva: {o[0]}",
+                                    (o[4] + " — " if o[4] else "") + "beállítás: Beállítások → Kijelző", "fusion-settings display")
+                else:
+                    self.local_note("display", f"Külső kijelző leválasztva: {o[0]}", "", "fusion-settings display")
+        self._core_gfx_props.update(new)
+
     def apply_devices(self, devs, media):
         if devs != self._devices or media != self._media:
             if not self._first:
@@ -1566,6 +1624,7 @@ def main():
     shell.tick_clock(); shell.poll_windows(); shell.tick_devices(); shell.tick_screen(); shell.tick_wifi(); shell.start_sound()
     shell.start_core_net()
     shell.start_core_dev()
+    shell.start_core_gfx()
     shell.startup_notes()
     shell.write_state()
     timers = []

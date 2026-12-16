@@ -89,6 +89,29 @@
     <method name="Refresh"/>
   </interface>
 
+  <!-- /org/fusionos/Core/Graphics — grafika (0.0.100; csak a C++-megvalósításban). Forrás: a Hardware Layer döntése
+       (/run/fusion/hardware/display.env, a fusion-hwprobe írja), /sys/class/drm; események: a udev feldolgozott
+       jelzései (drm — monitor be / ki), a display.env változása. GPU-órajel nincs (root-jog kellene) -->
+  <interface name="org.fusionos.Core.Graphics">
+    <!-- a választott kijelzőprofil azonosítója és neve, pl. "nvidia-nouveau", "NVIDIA (Nouveau)" -->
+    <property name="Profile" type="s" access="read"/>
+    <property name="ProfileName" type="s" access="read"/>
+    <!-- a Hardware Layer állapota ("ok", "fallback" …), a meghajtó állapota ("loaded" …), az Xorg-meghajtó -->
+    <property name="Status" type="s" access="read"/>
+    <property name="DriverState" type="s" access="read"/>
+    <property name="XorgDriver" type="s" access="read"/>
+    <!-- a Hardware Layer üzenete (ha van) -->
+    <property name="Message" type="s" access="read"/>
+    <!-- grafikus kártyák: (kártya pl. "card0", meghajtó pl. "nouveau", PCI-azonosító pl. "10de:0ff6", elsődleges-e) -->
+    <property name="Gpus" type="a(sssb)" access="read"/>
+    <!-- kijelző-csatlakozók: (név pl. "eDP-1", kártya, csatlakoztatva-e, bekapcsolva-e, javasolt mód pl. "1920x1080") -->
+    <property name="Outputs" type="a(ssbbs)" access="read"/>
+    <!-- a csatlakoztatott kijelzők száma -->
+    <property name="ConnectedOutputs" type="i" access="read"/>
+    <!-- azonnali újraolvasás -->
+    <method name="Refresh"/>
+  </interface>
+
   <!-- /org/fusionos/Core/Hardware — a gép hardvere és hőmérői -->
   <interface name="org.fusionos.Core.Hardware">
     <!-- a processzor legmagasabb hőmérséklete, °C; -1: nincs mérő -->

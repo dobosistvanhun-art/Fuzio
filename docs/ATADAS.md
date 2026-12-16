@@ -9,6 +9,24 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.100: Fusion Core — Graphics modul (C++)
+- István (21:08): „Csináld meg a következő feladatot, aztán commit és push” — a sorrendben a Graphics.
+- Kész: `desktop/core/cpp/graphics.{h,cpp}` (display.env + /sys/class/drm; udev drm-jelzések, inotify), szerződés +
+  leírás, a Shell: külső kijelző be / ki értesítés, a fedélnél a kijelzők száma a Core-ból (xrandr csak tartalék),
+  `tests/fusion-core-graphics-test.py` 7/7, önteszt `graphics=ok:…`. `docs/W17-core-graphics.md`.
+- **Nem próbált:** a ZBookon (valódi monitor be / ki, a nouveau sysfs-e), QEMU.
+- Következő a sorrendben: Process (az utolsó modul).
+
+## 2026-12-16 — 0.0.99: az irányítópult akkuja és hőfoka (kettős variáns a Core-ban)
+- ZBook a 0.0.98-cal (István, 20:55): **coretemp megvan** (Package 53 °C, magok 51–53 °C), **pendrive, SD rendben**;
+  az acpitz temp3/temp4 állandó 85 °C (BIOS-zóna). De az irányítópulton „Hőfok —”, és nincs Akku-kör.
+- Ok: a C++ fusiond a `GetAll` és a `PropertiesChanged` a{sv}-jébe QDBusVariant-ot tett → kettős variáns; a Python-
+  ügyfelek (Gio, PyQt6) kibontották, a Fusion.Core QML-modul nem → Power.hasBattery = false, cpuTemp = 0. 0.0.94 óta
+  (akkor lett a C++ az alap). Javítás: `desktop/core/cpp/fusiond.cpp` (2 sor). Teszt: a kép QML-moduljával és a
+  hamis akkuval a CoreBridge: előtte hasBattery false / cpu 0, utána true / 53; `fusion-core-devices-test` 10/10 (a
+  régi binárissal piros); a `fusion core selftest` QML-próbája most a C++-szal fut és adatot kér.
+- **Nem próbált:** a ZBookon.
+
 ## 2026-12-16 — 0.0.98: hiányzó kernelmodulok (hőmérők, kártyaolvasó …)
 - István (0.0.96, Hardver oldal): acpitz temp3/temp4 85 °C, a „Hőfok” „–”; kérdés: lassul-e tőle a gép.
 - Ok: a 0.0.89-es modul-alaplista a 6.8-as linux-modules csomagból készült — ami a 6.8-ban a modules-extra-ban volt

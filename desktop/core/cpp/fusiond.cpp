@@ -25,6 +25,7 @@
 #include "network.h"
 #include "devices.h"
 #include "storage.h"
+#include "graphics.h"
 #include <csignal>
 #include <linux/netlink.h>
 #include <sys/socket.h>
@@ -59,6 +60,7 @@ static const QString IF_HW = QStringLiteral("org.fusionos.Core.Hardware");
 static const QString IF_NET = QStringLiteral("org.fusionos.Core.Network");
 static const QString IF_DEV = QStringLiteral("org.fusionos.Core.Devices");
 static const QString IF_STO = QStringLiteral("org.fusionos.Core.Storage");
+static const QString IF_GFX = QStringLiteral("org.fusionos.Core.Graphics");
 static const QString IF_PROPS = QStringLiteral("org.freedesktop.DBus.Properties");
 
 // a tesztekhez: hamis /sys (FUSION_CORE_SYSFS=/tmp/x/sys) — a Python-változat ugyanezt érti
@@ -208,10 +210,11 @@ public:
     QMap<QString, QVariantMap> props;
     QString xml;
     std::function<void()> storageRefresh;      // a Storage.Refresh metódus (0.0.97)
+    std::function<void()> graphicsRefresh;     // a Graphics.Refresh metódus (0.0.100)
 
     Core() {
         props[IF_CORE] = {{"Version", fusionVersion()}, {"ApiVersion", 1u}, {"Implementation", "cpp"},
-                          {"Modules", QStringList{"Devices", "Hardware", "Network", "Power", "Storage"}}};
+                          {"Modules", QStringList{"Devices", "Graphics", "Hardware", "Network", "Power", "Storage"}}};
         props[IF_POWER] = readPower();
         props[IF_HW] = readTemps();
         // a szerződés: a program mellett (dbus/…, a képben is így van), különben a rögzített helyen
@@ -231,11 +234,13 @@ public:
         if (path == BASE + "/Network") return IF_NET;
         if (path == BASE + "/Devices") return IF_DEV;
         if (path == BASE + "/Storage") return IF_STO;
+        if (path == BASE + "/Graphics") return IF_GFX;
         return {};
     }
     static QString pathForIface(const QString &iface) {
         return iface == IF_CORE ? BASE : iface == IF_POWER ? BASE + "/Power" : iface == IF_NET ? BASE + "/Network"
-             : iface == IF_DEV ? BASE + "/Devices" : iface == IF_STO ? BASE + "/Storage" : BASE + "/Hardware";
+             : iface == IF_DEV ? BASE + "/Devices" : iface == IF_STO ? BASE + "/Storage"
+             : iface == IF_GFX ? BASE + "/Graphics" : BASE + "/Hardware";
     }
 
     // csak az adott úthoz tartozó felület (a teljes XML-ből kivágva) + a gyerek-csomópontok
@@ -247,7 +252,7 @@ public:
             int j = xml.indexOf("</interface>", i);
             if (i >= 0 && j > i) out = xml.mid(i, j - i + 12);
         }
-        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/><node name=\"Devices\"/><node name=\"Storage\"/>";
+        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/><node name=\"Devices\"/><node name=\"Storage\"/><node name=\"Graphics\"/>";
         if (path == "/org/fusionos") out += "<node name=\"Core\"/>";
         if (path == "/org") out += "<node name=\"fusionos\"/>";
         return out;
@@ -269,7 +274,7 @@ public:
             } else if (msg.member() == "GetAll") {
                 QVariantMap m;
                 for (auto it = props[iface].cbegin(); it != props[iface].cend(); ++it)
-                    m.insert(it.key(), QVariant::fromValue(wrap(it.value())));
+                    m.insert(it.key(), it.value());   // 0.0.99: a{sv} — a QtDBus maga teszi variánsba (a wrap kettőzte)
                 reply = msg.createReply(QVariant::fromValue(m));
             } else {
                 reply = msg.createErrorReply("org.freedesktop.DBus.Error.PropertyReadOnly", msg.member());
@@ -277,6 +282,9 @@ public:
         } else if (msg.interface() == iface || msg.interface().isEmpty()) {
             if (msg.member() == "Ping" && iface == IF_CORE) {
                 reply = msg.createReply(QStringLiteral("cpp"));
+            } else if (msg.member() == "Refresh" && iface == IF_GFX && graphicsRefresh) {
+                graphicsRefresh();
+                reply = msg.createReply();
             } else if (msg.member() == "Refresh" && iface == IF_STO && storageRefresh) {
                 storageRefresh();
                 reply = msg.createReply();
@@ -314,8 +322,10 @@ public:
             else if (it.key() == "Roles") same = o.value<RoleList>() == it.value().value<RoleList>();
             else if (it.key() == "Media") same = o.value<MountList>() == it.value().value<MountList>();
             else if (it.key() == "Volumes") same = o.value<VolumeList>() == it.value().value<VolumeList>();
+            else if (it.key() == "Gpus") same = o.value<GpuList>() == it.value().value<GpuList>();
+            else if (it.key() == "Outputs") same = o.value<OutputList>() == it.value().value<OutputList>();
             else same = o == it.value();
-            if (!same) { old[it.key()] = it.value(); changed.insert(it.key(), QVariant::fromValue(wrap(it.value()))); }
+            if (!same) { old[it.key()] = it.value(); changed.insert(it.key(), it.value()); }
         }
         if (changed.isEmpty()) return;
         QDBusMessage sig = QDBusMessage::createSignal(pathForIface(iface), IF_PROPS, "PropertiesChanged");
@@ -355,6 +365,12 @@ int main(int argc, char **argv) {
     Storage storage([&](const QVariantMap &p) { core.update(IF_STO, p, bus); });
     if (!core.props.contains(IF_STO)) core.props[IF_STO] = storage.current();
     core.storageRefresh = [&]() { storage.refresh(); };
+
+    // Graphics (0.0.100): a Hardware Layer döntése, a kártyák, a kijelző-csatlakozók — udev (drm) és inotify
+    Graphics::registerTypes();
+    Graphics graphics([&](const QVariantMap &p) { core.update(IF_GFX, p, bus); });
+    if (!core.props.contains(IF_GFX)) core.props[IF_GFX] = graphics.current();
+    core.graphicsRefresh = [&]() { graphics.refresh(); };
 
     // uevent: power_supply → azonnali újraolvasás
     int fd = ::socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);
