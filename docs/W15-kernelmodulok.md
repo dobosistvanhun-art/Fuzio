@@ -41,8 +41,16 @@ A ZBookon a build előbb a `security.ubuntu.com`-on, majd az `archive.ubuntu.com
 …0.19 csomagjaira: a tükrök mögötti szerverek egy része órákig régi volt (ugyanaz a kérés máshol 200). Javítás:
 `build/lib/common.sh` — minden `mmdebstrap` hívás `Acquire::Retries "5"`-tel fut, és ha a letöltés így is elakad
 („Failed to fetch”), az egész lépés legfeljebb háromszor indul újra (30 mp szünettel; más hiba nem ismétlődik).
-Kipróbálva: a felhőben a Core-build közben ugyanez a 404 jött négy csomagra — az apt újrapróbálása megoldotta;
+Kipróbálva: a felhőben a Core-build közben ugyanez a 404 jött négy csomagra — a második teljes futás megoldotta;
 a háromszoros futás egy hamis mmdebstrap-pal.
+
+A ZBookon ez kevés volt: **az apt a 404-et nem próbálja újra**, csomagonként kb. 25 % 404 mellett a három teljes futás
+is elbukhat. Ezért `build/lib/apt-retry-proxy.py`: helyi, újrapróbáló HTTP-proxy (127.0.0.1, véletlen port), az apt
+ezen át tölt (`Acquire::http::Proxy`, `Pipeline-Depth 0`); a csomagfájl (`/pool/`) 404-ét és minden 5xx-et / kapcsolati
+hibát új kapcsolattal (= másik szerver) legfeljebb 12-szer kéri; a nagy csomagokat folyamatosan adja tovább. A
+forráslista változatlan, a proxy beállítása (`/etc/apt/apt.conf.d/99mmdebstrap`) a végén kikerül a célrendszerből;
+a futás végén egy sor: „apt-retry-proxy: N kérés, M újrapróbálás”. Kipróbálva: hamis tükörrel (2× 404 → 200), valódi
+mmdebstrap-pal (minbase: 83 kérés), a teljes Core-build.
 
 ## Visszavonás
 A `KERNEL_MODULE_DIRS` sor kiürítése a build.conf-ban.

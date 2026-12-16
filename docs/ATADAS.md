@@ -19,6 +19,11 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
   a kérés máshol 200). Javítás: `build/lib/common.sh` — `mmdebstrap` burkoló: `Acquire::Retries "5"`, és „Failed to
   fetch” esetén legfeljebb 3 teljes futás. A felhőben a Core-build közben ugyanez a 404 jött (4 csomag), az apt
   újrapróbálása megoldotta: siker. A 3-szoros futás hamis mmdebstrap-pal kipróbálva.
+- A ZBookon a rendszerkép-lépés így is elakadt (az apt a 404-et NEM próbálja újra — a felhőben a teljes újrafutás
+  mentette meg; csomagonként ~25 % 404 mellett 3 teljes futás kevés). Javítás: `build/lib/apt-retry-proxy.py` —
+  helyi proxy (127.0.0.1), a csomag 404-ét / 5xx-et új kapcsolattal 12-szer kéri; az apt ezen át tölt
+  (`Acquire::http::Proxy`), a forráslista nem változik, a beállítás a végén kikerül a célrendszerből. Kipróbálva: hamis
+  tükörrel (2× 404 → 200, egy kapcsolaton több kérés), valódi mmdebstrap-pal (minbase, 83 kérés), a teljes Core-build.
 - **Nem próbált:** a ZBookon (coretemp-érték, SD-kártya), a teljes rendszerkép-build.
 
 ## 2026-12-16 — 0.0.97: Fusion Core — Storage modul (C++)

@@ -93,25 +93,44 @@ rm_work() {
 
 # mmdebstrap újrapróbálással (0.0.98). Az Ubuntu tükrei (archive. és security.ubuntu.com) mögött több szerver van;
 # 2026-12-16-án egy részük órákig 404-et adott a python3.12 …0.19 csomagjaira, miközben az index már felsorolta őket —
-# ugyanaz a kérés egy másik szervernél 200. Ezért: az apt maga is újrapróbál (Acquire::Retries), és ha a letöltés így is
-# elakad („Failed to fetch”), az egész mmdebstrap legfeljebb háromszor fut (a félkész célkönyvtár törlődik). Más hiba
-# (pl. egy hook) nem ismétlődik. Minden build-lépés (rendszerkép, Core, Wine, ICU, nyomtató, driverek) ezt hívja.
+# ugyanaz a kérés egy másik szervernél 200. Az apt a 404-et nem próbálja újra. Ezért:
+#  1. az apt egy helyi, újrapróbáló proxyn át tölt (build/lib/apt-retry-proxy.py, 127.0.0.1): a csomagfájlok 404-ét és
+#     az 5xx-et új kapcsolattal (= másik szerver) legfeljebb 12-szer kéri újra — a forráslista nem változik, a proxy
+#     beállítása a végén kikerül a célrendszerből;
+#  2. ha a letöltés így is elakad („Failed to fetch”), az egész mmdebstrap legfeljebb háromszor fut (a félkész
+#     célkönyvtár törlődik). Más hiba (pl. egy hook) nem ismétlődik.
+# Minden build-lépés (rendszerkép, Core, Wine, ICU, nyomtató, driverek) ezt hívja.
 mmdebstrap() {
-    local attempt rc log target="" i args=("$@")
+    local attempt rc log target="" i args=("$@") pre=() post=() portf proxy_pid="" port=""
     for ((i = 0; i < ${#args[@]} - 1; i++)); do
         [ "${args[i]}" = noble ] && { target="${args[i + 1]}"; break; }
     done
+    pre=("${args[@]:0:i}"); post=("${args[@]:i}")
+    portf=$(mktemp)
+    if command -v python3 >/dev/null 2>&1; then
+        python3 "$FUSION_ROOT/build/lib/apt-retry-proxy.py" "$portf" &
+        proxy_pid=$!
+        for _ in $(seq 50); do port=$(cat "$portf" 2>/dev/null); [ -n "$port" ] && break; sleep 0.1; done
+    fi
+    local popt=()
+    if [ -n "$port" ]; then
+        popt=(--aptopt="Acquire::http::Proxy \"http://127.0.0.1:$port\"" --aptopt='Acquire::http::Pipeline-Depth "0"'
+              --customize-hook='rm -f "$1/etc/apt/apt.conf.d/99mmdebstrap"')
+    else
+        warn "az újrapróbáló apt-proxy nem indult — közvetlen letöltés"
+    fi
     log=$(mktemp)
     for attempt in 1 2 3; do
-        command mmdebstrap --aptopt='Acquire::Retries "5"' "$@" 2>&1 | tee "$log"
+        command mmdebstrap --aptopt='Acquire::Retries "5"' "${pre[@]}" "${popt[@]}" "${post[@]}" 2>&1 | tee "$log"
         rc=${PIPESTATUS[0]}
-        [ "$rc" -eq 0 ] && { rm -f "$log"; return 0; }
+        [ "$rc" -eq 0 ] && break
         grep -q "Failed to fetch" "$log" || break
         [ "$attempt" -lt 3 ] || break
         warn "az Ubuntu-tükör egy fájlt nem adott (404 / megszakadt) — újrapróbálás ($((attempt + 1))/3) ${FUSION_RETRY_SLEEP:-30} mp múlva"
-        sleep ${FUSION_RETRY_SLEEP:-30}
+        sleep "${FUSION_RETRY_SLEEP:-30}"
         if [ -n "$target" ] && [ -d "$target" ]; then rm -rf "$target"; fi
     done
-    rm -f "$log"
+    [ -n "$proxy_pid" ] && kill "$proxy_pid" 2>/dev/null
+    rm -f "$log" "$portf"
     return "$rc"
 }
