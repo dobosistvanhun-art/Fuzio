@@ -1,0 +1,317 @@
+// fusiond — a Fusion Core munkamenet-szolgáltatása, C++-megvalósítás (B) — 0.0.93, első modulok: Power, Hardware.
+// Ugyanaz a szerződés, mint a Python-változaté (desktop/core/dbus/org.fusionos.Core.xml, docs/api/core.md):
+// a két változat összemérése (memória, indulás, ébresztések, késés) dönti el a Core nyelvét (az audit 2. lépése).
+//
+// Felépítés: egy QDBusVirtualObject kezeli a /org/fusionos/Core fát (Introspect, Properties.Get/GetAll, a metódusok),
+// a változásokat PropertiesChanged jelzéssel közli. Események: a kernel uevent-jelzései (netlink) a power_supply
+// alrendszerre; 60 mp-enként újraolvasás (becsült idő), a hőmérők 5 mp-enként (jelzés csak 1 °C változásnál).
+// A gép leírása (Inventory) ritka: a `fusion hwinfo --json` kimenetét adja vissza (egy helyen legyen a leltár).
+#include <QCoreApplication>
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusVariant>
+#include <QDBusVirtualObject>
+#include <QDir>
+#include <QFile>
+#include <QProcess>
+#include <QSocketNotifier>
+#include <QTimer>
+#include <QVariantMap>
+#include <cmath>
+#include <csignal>
+#include <linux/netlink.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+struct Temp {
+    QString chip, label;
+    double c = 0;
+    bool operator==(const Temp &o) const { return chip == o.chip && label == o.label && std::fabs(c - o.c) < 0.99; }
+};
+Q_DECLARE_METATYPE(Temp)
+using TempList = QList<Temp>;
+Q_DECLARE_METATYPE(TempList)
+
+QDBusArgument &operator<<(QDBusArgument &a, const Temp &t) {
+    a.beginStructure();
+    a << t.chip << t.label << t.c;
+    a.endStructure();
+    return a;
+}
+const QDBusArgument &operator>>(const QDBusArgument &a, Temp &t) {
+    a.beginStructure();
+    a >> t.chip >> t.label >> t.c;
+    a.endStructure();
+    return a;
+}
+
+static const QString BASE = QStringLiteral("/org/fusionos/Core");
+static const QString IF_CORE = QStringLiteral("org.fusionos.Core");
+static const QString IF_POWER = QStringLiteral("org.fusionos.Core.Power");
+static const QString IF_HW = QStringLiteral("org.fusionos.Core.Hardware");
+static const QString IF_PROPS = QStringLiteral("org.freedesktop.DBus.Properties");
+
+// a tesztekhez: hamis /sys (FUSION_CORE_SYSFS=/tmp/x/sys) — a Python-változat ugyanezt érti
+static QString sysfs() {
+    static const QString s = qEnvironmentVariableIsSet("FUSION_CORE_SYSFS") ? qEnvironmentVariable("FUSION_CORE_SYSFS")
+                                                                             : QStringLiteral("/sys");
+    return s;
+}
+
+static QString readFile(const QString &p) {
+    QFile f(p);
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    return QString::fromUtf8(f.readAll()).trimmed();
+}
+static long readLong(const QString &p, long def = -1) {
+    bool ok = false;
+    long v = readFile(p).toLong(&ok);
+    return ok ? v : def;
+}
+
+static QString hm(int minutes) {
+    int h = minutes / 60, m = minutes % 60;
+    return h ? QStringLiteral("%1 ó %2 p").arg(h).arg(m, 2, 10, QLatin1Char('0')) : QStringLiteral("%1 p").arg(m);
+}
+
+// --- energiaellátás: ugyanaz a logika, mint a fusion.power (Python) ---
+static QVariantMap readPower() {
+    const QString ps = sysfs() + QStringLiteral("/class/power_supply");
+    const QStringList entries = QDir(ps).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    bool acKnown = false, ac = false;
+    for (const QString &e : entries)
+        if (readFile(ps + "/" + e + "/type") == QLatin1String("Mains")) {
+            acKnown = true;
+            ac = ac || readFile(ps + "/" + e + "/online") == QLatin1String("1");
+        }
+    for (const QString &e : entries) {
+        const QString d = ps + "/" + e;
+        if (readFile(d + "/type") != QLatin1String("Battery") || readFile(d + "/scope") == QLatin1String("Device") ||
+            readFile(d + "/present") == QLatin1String("0"))
+            continue;
+        QString status = readFile(d + "/status");
+        if (status.isEmpty()) status = QStringLiteral("Unknown");
+        long now = readLong(d + "/energy_now"), full = readLong(d + "/energy_full"),
+             design = readLong(d + "/energy_full_design"), rate = readLong(d + "/power_now");
+        if (now < 0) {
+            now = readLong(d + "/charge_now"); full = readLong(d + "/charge_full");
+            design = readLong(d + "/charge_full_design"); rate = readLong(d + "/current_now");
+        }
+        long pct = readLong(d + "/capacity");
+        if (pct < 0 && now >= 0 && full > 0) pct = std::lround(100.0 * now / full);
+        if (pct > 100) pct = 100;
+        int minutes = -1;
+        if (rate > 0 && now >= 0) {
+            if (status == QLatin1String("Discharging")) minutes = int(60.0 * now / rate);
+            else if (status == QLatin1String("Charging") && full > 0) minutes = int(60.0 * std::max(0L, full - now) / rate);
+            if (minutes > 48 * 60) minutes = -1;
+        }
+        int health = (full > 0 && design > 0) ? int(std::lround(100.0 * full / design)) : -1;
+        static const QMap<QString, QString> state = {{"Charging", "charging"}, {"Discharging", "discharging"},
+                                                     {"Full", "full"}, {"Not charging", "not-charging"}};
+        static const QMap<QString, QString> text = {{"Charging", "töltődik"}, {"Discharging", "merül"},
+                                                    {"Full", "feltöltve"}, {"Not charging", "nem tölt"}, {"Unknown", "ismeretlen"}};
+        QString sum = (pct >= 0 ? QString::number(pct) + " %" : QStringLiteral("?")) + ", " + text.value(status, status.toLower());
+        if (minutes >= 0) sum += (status == QLatin1String("Discharging") ? " — még " : " — tele: ") + hm(minutes);
+        if (health >= 0) sum += QStringLiteral(", állapot: %1 % a gyárihoz képest").arg(health);
+        return {{"HasBattery", true}, {"OnAc", acKnown && ac}, {"Percent", int(pct)},
+                {"State", state.value(status, "unknown")}, {"Minutes", minutes}, {"Health", health}, {"Summary", sum}};
+    }
+    return {{"HasBattery", false}, {"OnAc", acKnown && ac}, {"Percent", -1}, {"State", "none"}, {"Minutes", -1},
+            {"Health", -1}, {"Summary", QString()}};
+}
+
+// --- hőmérők (hwmon) ---
+static QVariantMap readTemps() {
+    TempList temps;
+    double cpu = -1, gpu = -1;
+    const QString base = sysfs() + QStringLiteral("/class/hwmon");
+    const QStringList mons = QDir(base).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    static const QStringList cpuChips = {"coretemp", "k10temp", "zenpower"};
+    static const QStringList gpuChips = {"nouveau", "amdgpu", "radeon", "i915", "xe"};
+    for (const QString &m : mons) {
+        const QString d = base + "/" + m;
+        QString chip = readFile(d + "/name");
+        if (chip.isEmpty()) chip = m;
+        QStringList files = QDir(d).entryList({"temp*_input"}, QDir::Files, QDir::Name);
+        for (const QString &f : files) {
+            long v = readLong(d + "/" + f, 0);
+            if (v <= 0) continue;
+            const QString n = f.left(f.size() - 6);
+            QString label = readFile(d + "/" + n + "_label");
+            double c = std::round(v / 100.0) / 10.0;
+            temps.append({chip, label.isEmpty() ? n : label, c});
+            if (cpuChips.contains(chip)) cpu = std::max(cpu, c);
+            if (gpuChips.contains(chip)) gpu = std::max(gpu, c);
+        }
+    }
+    return {{"CpuTemp", cpu < 0 ? -1 : int(std::lround(cpu))}, {"GpuTemp", gpu < 0 ? -1 : int(std::lround(gpu))},
+            {"Temperatures", QVariant::fromValue(temps)}};
+}
+
+static QString fusionVersion() {
+    for (const char *p : {"/etc/fusion-release", "/usr/lib/fusion/VERSION"}) {
+        const QStringList lines = readFile(p).split('\n');
+        for (const QString &l : lines)
+            if (l.startsWith("FUSION_VERSION=")) return l.mid(15).remove('\'').remove('"').trimmed();
+    }
+    return QStringLiteral("fejlesztői");
+}
+
+class Core : public QDBusVirtualObject {
+public:
+    QMap<QString, QVariantMap> props;
+    QString xml;
+
+    Core() {
+        props[IF_CORE] = {{"Version", fusionVersion()}, {"ApiVersion", 1u}, {"Implementation", "cpp"},
+                          {"Modules", QStringList{"Hardware", "Power"}}};
+        props[IF_POWER] = readPower();
+        props[IF_HW] = readTemps();
+        // a szerződés: a program mellett (dbus/…, a képben is így van), különben a rögzített helyen
+        const QStringList places = {QCoreApplication::applicationDirPath() + "/dbus/org.fusionos.Core.xml",
+                                    QString::fromUtf8(FUSION_CORE_XML), QString::fromUtf8(FUSION_CORE_XML_SRC)};
+        for (const QString &p : places) {
+            QString x = readFile(p);
+            if (!x.isEmpty()) { xml = x; break; }
+        }
+        if (xml.isEmpty()) qWarning("fusiond-cpp: nem található a szerződés (org.fusionos.Core.xml) — üres Introspect");
+    }
+
+    static QString ifaceForPath(const QString &path) {
+        if (path == BASE) return IF_CORE;
+        if (path == BASE + "/Power") return IF_POWER;
+        if (path == BASE + "/Hardware") return IF_HW;
+        return {};
+    }
+    static QString pathForIface(const QString &iface) {
+        return iface == IF_CORE ? BASE : iface == IF_POWER ? BASE + "/Power" : BASE + "/Hardware";
+    }
+
+    // csak az adott úthoz tartozó felület (a teljes XML-ből kivágva) + a gyerek-csomópontok
+    QString introspect(const QString &path) const override {
+        const QString iface = ifaceForPath(path);
+        QString out;
+        if (!iface.isEmpty()) {
+            int i = xml.indexOf("<interface name=\"" + iface + "\">");
+            int j = xml.indexOf("</interface>", i);
+            if (i >= 0 && j > i) out = xml.mid(i, j - i + 12);
+        }
+        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/>";
+        if (path == "/org/fusionos") out += "<node name=\"Core\"/>";
+        if (path == "/org") out += "<node name=\"fusionos\"/>";
+        return out;
+    }
+
+    static QDBusVariant wrap(const QVariant &v) { return QDBusVariant(v); }
+
+    bool handleMessage(const QDBusMessage &msg, const QDBusConnection &conn) override {
+        const QString iface = ifaceForPath(msg.path());
+        QDBusMessage reply;
+        if (msg.interface() == IF_PROPS) {
+            const QString target = msg.arguments().value(0).toString();
+            if (target != iface || !props.contains(iface)) {
+                reply = msg.createErrorReply("org.freedesktop.DBus.Error.UnknownInterface", target);
+            } else if (msg.member() == "Get") {
+                const QString name = msg.arguments().value(1).toString();
+                if (!props[iface].contains(name)) reply = msg.createErrorReply("org.freedesktop.DBus.Error.UnknownProperty", name);
+                else reply = msg.createReply(QVariant::fromValue(wrap(props[iface].value(name))));
+            } else if (msg.member() == "GetAll") {
+                QVariantMap m;
+                for (auto it = props[iface].cbegin(); it != props[iface].cend(); ++it)
+                    m.insert(it.key(), QVariant::fromValue(wrap(it.value())));
+                reply = msg.createReply(QVariant::fromValue(m));
+            } else {
+                reply = msg.createErrorReply("org.freedesktop.DBus.Error.PropertyReadOnly", msg.member());
+            }
+        } else if (msg.interface() == iface || msg.interface().isEmpty()) {
+            if (msg.member() == "Ping" && iface == IF_CORE) {
+                reply = msg.createReply(QStringLiteral("cpp"));
+            } else if (msg.member() == "Refresh" && iface == IF_POWER) {
+                update(IF_POWER, readPower(), conn);
+                reply = msg.createReply();
+            } else if (msg.member() == "Inventory" && iface == IF_HW) {
+                QProcess p;
+                p.start("fusion", {"hwinfo", "--json"});
+                if (p.waitForFinished(15000) && p.exitCode() == 0)
+                    reply = msg.createReply(QString::fromUtf8(p.readAllStandardOutput()).trimmed());
+                else
+                    reply = msg.createErrorReply("org.fusionos.Core.Error.Failed", "a fusion hwinfo nem futott le");
+            } else {
+                reply = msg.createErrorReply("org.fusionos.Core.Error.NotSupported", msg.member());
+            }
+        } else {
+            return false;
+        }
+        conn.send(reply);
+        return true;
+    }
+
+    void update(const QString &iface, const QVariantMap &fresh, const QDBusConnection &conn) {
+        QVariantMap &old = props[iface];
+        QVariantMap changed;
+        for (auto it = fresh.cbegin(); it != fresh.cend(); ++it) {
+            const QVariant &o = old.value(it.key());
+            bool same;
+            if (it.key() == "Temperatures") same = o.value<TempList>() == it.value().value<TempList>();
+            else same = o == it.value();
+            if (!same) { old[it.key()] = it.value(); changed.insert(it.key(), QVariant::fromValue(wrap(it.value()))); }
+        }
+        if (changed.isEmpty()) return;
+        QDBusMessage sig = QDBusMessage::createSignal(pathForIface(iface), IF_PROPS, "PropertiesChanged");
+        sig << iface << changed << QStringList();
+        conn.send(sig);
+    }
+};
+
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    qDBusRegisterMetaType<Temp>();
+    qDBusRegisterMetaType<TempList>();
+    std::signal(SIGTERM, [](int) { QCoreApplication::quit(); });
+    std::signal(SIGINT, [](int) { QCoreApplication::quit(); });
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) { qCritical("fusiond-cpp: nincs munkamenet-busz"); return 1; }
+    Core core;
+    if (!bus.registerVirtualObject(BASE, &core, QDBusConnection::SubPath)) { qCritical("fusiond-cpp: regisztrálás"); return 1; }
+    if (!bus.registerService(IF_CORE)) {
+        qCritical("fusiond-cpp: az org.fusionos.Core nevet már más birtokolja — kilépés");
+        return 1;
+    }
+
+    // uevent: power_supply → azonnali újraolvasás
+    int fd = ::socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);
+    QSocketNotifier *sn = nullptr;
+    if (fd >= 0) {
+        sockaddr_nl sa{};
+        sa.nl_family = AF_NETLINK;
+        sa.nl_groups = 1;
+        if (::bind(fd, reinterpret_cast<sockaddr *>(&sa), sizeof sa) == 0) {
+            sn = new QSocketNotifier(fd, QSocketNotifier::Read, &app);
+            QObject::connect(sn, &QSocketNotifier::activated, [&]() {
+                char buf[16384];
+                bool power = false;
+                for (;;) {
+                    ssize_t n = ::recv(fd, buf, sizeof buf, 0);
+                    if (n <= 0) break;
+                    if (QByteArray::fromRawData(buf, int(n)).contains("SUBSYSTEM=power_supply")) power = true;
+                }
+                if (power) core.update(IF_POWER, readPower(), bus);
+            });
+        } else {
+            qWarning("fusiond-cpp: nincs uevent-figyelés — csak időzítve frissít");
+        }
+    }
+    QTimer powerTimer, tempTimer;
+    QObject::connect(&powerTimer, &QTimer::timeout, [&]() { core.update(IF_POWER, readPower(), bus); });
+    QObject::connect(&tempTimer, &QTimer::timeout, [&]() { core.update(IF_HW, readTemps(), bus); });
+    powerTimer.start(60000);
+    tempTimer.start(5000);
+    int rc = app.exec();
+    if (fd >= 0) ::close(fd);
+    return rc;
+}

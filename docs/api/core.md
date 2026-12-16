@@ -1,0 +1,100 @@
+# Fusion Core — a szerződés (API 1, 0.0.93)
+
+Az architekturális audit (0.0.87, István elfogadta) javaslata: a Fusion Core **szerződés** — nyelvtől független
+D-Bus-felületek —, amelyet egy munkamenet-szolgáltatás (**fusiond**) szolgál ki, és amely a Shell mostani
+lekérdezéseit (500 ms – 15 s-os időzítők, alfolyamatok) **eseményekre** cseréli. Az első lépés: a szerződés és
+egyetlen modul (Hardware + Power) kétféle megvalósításban — Python (A) és C++ (B) —, összemérve a ZBookon; a mérés
+dönti el a Core nyelvét.
+
+Gépi leírás: `desktop/core/dbus/org.fusionos.Core.xml` (a D-Bus introspekciós formátuma). Ez a fájl a szabály:
+mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből jön), a szerződés-teszt
+(`tests/fusion-core-test.py`) mindkettőn ugyanazt ellenőrzi.
+
+## Busz, név, utak
+
+| | |
+|---|---|
+| busz | munkamenet (session) — a felhasználó saját adatai és eszközei; a root-műveletek továbbra is a `fusion-admin` kapun át (D2) |
+| név | `org.fusionos.Core` |
+| indulás | D-Bus-aktiválással (az első kérés elindítja): `/usr/share/dbus-1/services/org.fusionos.Core.service` → systemd felhasználói egység `fusion-core.service` (`Restart=on-failure`) → `/usr/lib/fusion/desktop/core/fusiond` |
+| megvalósítás | `~/.config/fusion/core-impl` = `python` (alap) vagy `cpp`; `fusion core use python|cpp` |
+| `/org/fusionos/Core` | `org.fusionos.Core` — a szolgáltatás maga |
+| `/org/fusionos/Core/Power` | `org.fusionos.Core.Power` — energiaellátás |
+| `/org/fusionos/Core/Hardware` | `org.fusionos.Core.Hardware` — hardver, hőmérők |
+
+## Szabályok
+
+1. **Változás = jelzés.** Minden tulajdonság változását a szabványos
+   `org.freedesktop.DBus.Properties.PropertiesChanged` közli, **csak a ténylegesen változott** tulajdonságokkal.
+   A kliens nem kérdez le időzítővel: egyszer `GetAll`, utána a jelzésekből frissít.
+2. **Adatforrás.** Ahol a kernel jelez, az a forrás (Power: uevent, netlink `NETLINK_KOBJECT_UEVENT`, a
+   `power_supply` alrendszer). Ahol nincs jelzés (hőmérők), a szolgáltatás mér ritkán (5 mp), és csak érdemi
+   változásnál (≥ 1 °C) jelez. A becsült idő miatt a Power 60 mp-enként is újraolvas.
+3. **Hiányzó adat** nem hiba: számnál `-1`, szövegnél `""`, állapotnál `"none"` (pl. akkumulátor nélküli gép).
+4. **Hibanevek:** `org.fusionos.Core.Error.NotSupported` (ismeretlen metódus), `org.fusionos.Core.Error.Failed`
+   (a művelet nem sikerült; a szöveg magyarul mondja, miért). A szabványos D-Bus-hibák (UnknownInterface,
+   UnknownProperty, PropertyReadOnly) a tulajdonság-kezelésnél.
+5. **Változatkezelés.** `ApiVersion` (most 1) csak nem visszafelé kompatibilis változásnál nő; új tulajdonság,
+   metódus vagy jelzés hozzáadása nem töri a régi klienst, ezért nem emel változatot.
+6. **Nyelvfüggetlen.** A felületen csak D-Bus-típusok vannak; JSON csak a ritkán kért, összetett leírásnál
+   (`Hardware.Inventory`), ahol a mezők a `fusion hwinfo --json` mezői (`docs/api/cli.md`).
+
+## org.fusionos.Core
+
+| tag | típus | |
+|---|---|---|
+| `Version` | `s` | a Fúzió változata, pl. `0.0.93` |
+| `ApiVersion` | `u` | a szerződés változata (1) |
+| `Implementation` | `s` | `python` vagy `cpp` |
+| `Modules` | `as` | a kiszolgált modulok: `["Hardware", "Power"]` |
+| `Ping() → s` | metódus | él-e; a válasz a megvalósítás neve (méréshez: oda-vissza késés) |
+
+## org.fusionos.Core.Power
+
+| tag | típus | |
+|---|---|---|
+| `HasBattery` | `b` | van-e akkumulátor |
+| `OnAc` | `b` | hálózati tápon van-e |
+| `Percent` | `i` | 0–100, `-1`: nincs akkumulátor |
+| `State` | `s` | `charging`, `discharging`, `full`, `not-charging`, `unknown`, `none` |
+| `Minutes` | `i` | becsült idő percben (merülésnél a lemerülésig, töltésnél a feltöltésig), `-1`: nincs becslés |
+| `Health` | `i` | kapacitás a gyárihoz képest, %, `-1`: ismeretlen |
+| `Summary` | `s` | egy sor magyarul, pl. `81 %, merül — még 4 ó 00 p, állapot: 80 % a gyárihoz képest` |
+| `Refresh()` | metódus | azonnali újraolvasás (a változás jelzéssel jön) |
+
+## org.fusionos.Core.Hardware
+
+| tag | típus | |
+|---|---|---|
+| `CpuTemp` | `i` | a processzor legmagasabb hőmérséklete, °C, `-1`: nincs mérő |
+| `GpuTemp` | `i` | a grafikus kártya hőmérséklete, °C, `-1`: nincs mérő |
+| `Temperatures` | `a(ssd)` | minden hőmérő: (chip, címke, °C) |
+| `Inventory() → s` | metódus | a gép leírása JSON-ban (= `fusion hwinfo --json`) |
+
+## A tervezett modulok (az audit 4. pontja — **István jóváhagyására vár**)
+
+| modul | mit cserél le | forrás (esemény) | állapot |
+|---|---|---|---|
+| **Power** | a Shell 2 mp-es akku-lekérdezése | uevent | **0.0.93: kész (A, B)** |
+| **Hardware** | a hőfok-lekérdezés, a `fusion hwinfo` | hwmon (5 mp, változáskor jelez) | **0.0.93: kész (A, B)** |
+| Network | a Shell 5 mp-es `busctl`-hívásai (Wi-Fi) | iwd D-Bus-jelzései | terv |
+| Devices | a 2 mp-es eszköz-lekérdezés (lézer, nyomtató, COM) | udev | terv |
+| Storage | a kötetek (pendrive, SD) | udev + mount-figyelés | terv |
+| Graphics | a kijelzőprofil, GPU-órajel | a Hardware Layer állapotfájlja | terv |
+| Process | a Feladatkezelő listái | /proc (ritkán) | terv |
+
+## Kliensek
+
+- **Python:** `fusion.core` (`status()`, `use()`, `selftest()`); Gio-val közvetlenül is (`gi.repository.Gio`).
+- **QML:** `import Fusion.Core` — a C++ QML-modul (`desktop/core/cpp/fusioncore.*`): `Power` és `Hardware`
+  singletonok (`available`, `percent`, `state`, `onAc`, `minutes`, `summary`, `cpuTemp`, `gpuTemp`,
+  `temperatures`, `implementation`), a jelzésekre frissülnek, a szolgáltatás újraindulásakor újraolvasnak. A Shell
+  irányítópultja (Rendszer kártya: akku, hőfok) ebből olvas, ha a modul betölthető (`CoreBridge.qml`).
+- **Parancssor:** `fusion core [--json]`, `fusion core use python|cpp`, `fusion core selftest`, `fusion core bench`;
+  `busctl --user introspect org.fusionos.Core /org/fusionos/Core/Power`.
+
+## Mérés (a nyelvi döntés kapuja)
+
+`fusion-core-bench [mp]` (= `fusion core bench`): mindkét megvalósítást saját, ideiglenes buszon indítja (a futó
+rendszert nem zavarja), a valódi `/sys`-ből olvasnak. Méri: indulási idő, memória (RSS, PSS), ébresztések és
+processzoridő üresjáratban, Ping / Refresh / GetAll késés. Az eredményt kiírja, és elmenti: `~/fusion-core-meres.txt`.

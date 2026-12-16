@@ -6,7 +6,8 @@ A Linux-szabványos részeket (fájlok, hálózat, systemd, Qt) nem fedi el, csa
 FusionOS-nek saját tudása van: eszközszerepek, Hardware Layer, programleírók, hosszú műveletek, értesítések.
 
 Döntések (2026-10-09, `M8-Fusion-API-terv.md`):
-- **D1**: Python és parancssor. D-Bus később lesz, ha egy program igényli.
+- **D1**: Python és parancssor. D-Bus később lesz, ha egy program igényli. (0.0.93: az első D-Bus-felület a
+  Fusion Core — [core.md](core.md); az audit javaslata szerint, István jóváhagyásával.)
 - **D2**: a root-kapu a `fusion-admin`.
 - **D3**: belső API, de úgy van leírva, hogy később nyilvánossá tehető.
 
@@ -23,6 +24,8 @@ Döntések (2026-10-09, `M8-Fusion-API-terv.md`):
   az elsőbbségi szabály
 - [feladatok.md](feladatok.md) — a feladat-protokoll (hosszú műveletek: `LÉPÉS`, `PROGRESS`, kilépési kód)
 - [python.md](python.md) — a `fusion` csomag moduljai
+- [core.md](core.md) — a Fusion Core D-Bus-szerződése (`org.fusionos.Core`: Power, Hardware), fusiond (Python / C++),
+  a `Fusion.Core` QML-modul, a mérés
 
 ## Változatkezelés
 

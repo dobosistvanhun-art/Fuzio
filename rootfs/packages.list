@@ -6,6 +6,8 @@ systemd
 systemd-sysv
 udev
 dbus
+# a munkamenet-busz a systemd felhasználói példányán (/run/user/<uid>/bus) — a Fusion Core D-Bus-aktiválásához (0.0.93)
+dbus-user-session
 libpam-systemd
 kmod
 
@@ -128,6 +130,9 @@ python3-xlib
 x11-utils
 python3-pyqt6
 python3-pyqt6.qtquick
+# Fusion Core C++-prototípus (0.0.93): fusiond-cpp (Qt Core + D-Bus) és a Fusion.Core QML-modul
+libqt6dbus6t64
+libqt6qml6
 qt6-qpa-plugins
 qml6-module-qtquick
 qml6-module-qtquick-window

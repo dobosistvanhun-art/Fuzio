@@ -159,23 +159,32 @@ Rectangle {
             id: sc
             title: "Rendszer"; icon: "chip"
             property var s: dash.system
-            readonly property bool hasBat: !!(sc.s.battery && sc.s.battery.text)
+            // 0.0.93: az akku és a hőfok a Fusion Core-ból jön (fusiond, jelzésre frissül), ha a Fusion.Core modul
+            // betölthető; különben a régi (Python, 2 mp-es lekérdezés) adatokból
+            Loader { id: coreL; source: "CoreBridge.qml"; visible: false }
+            readonly property var core: coreL.status === Loader.Ready && coreL.item && coreL.item.ok ? coreL.item : null
+            readonly property bool hasBat: sc.core ? sc.core.hasBattery : !!(sc.s.battery && sc.s.battery.text)
+            readonly property int batPct: sc.core ? Math.max(0, sc.core.percent) : ((sc.s.battery && sc.s.battery.pct) || 0)
+            readonly property int tempC: sc.core ? Math.max(0, sc.core.cpuTemp) : (sc.s.tempC || 0)
             // kör alakú mérők: processzor, memória, rendszerlemez, akku (ha nincs: hőfok)
             Row {
                 spacing: (parent.width - 4 * 74) / 3
                 Gauge { pct: sc.s.cpuPct || 0; label: "Processzor" }
                 Gauge { pct: sc.s.memPct || 0; label: "Memória" }
                 Gauge { pct: (sc.s.data && sc.s.data.pct) || 0; label: "Lemez" }
-                Gauge { visible: sc.hasBat; pct: (sc.s.battery && sc.s.battery.pct) || 0; label: "Akku"
+                Gauge { visible: sc.hasBat; pct: sc.batPct; label: "Akku"
                         fill: pct < 15 ? Theme.danger : (pct < 30 ? Theme.warn : Theme.ok) }
-                Gauge { visible: !sc.hasBat; pct: Math.min(100, sc.s.tempC || 0); label: "Hőfok"
-                        value: sc.s.tempC ? sc.s.tempC + "°" : "—"
+                Gauge { visible: !sc.hasBat; pct: Math.min(100, sc.tempC); label: "Hőfok"
+                        value: sc.tempC ? sc.tempC + "°" : "—"
                         fill: pct > 85 ? Theme.danger : (pct > 70 ? Theme.warn : Theme.ok) }
             }
             KV { k: "Processzor"; v: "terhelés " + (sc.s.load || "0") + (sc.s.temp ? "   ·   " + sc.s.temp : "") }
             KV { k: "Memória"; v: sc.s.mem || "" }
             // akkumulátor (csak ha van) — alacsony töltöttségnél sárga / piros
-            KV { visible: sc.hasBat; k: "Akkumulátor"; v: (sc.s.battery && sc.s.battery.text) || "" }
+            KV { visible: sc.hasBat; k: "Akkumulátor"; v: sc.core ? sc.core.summary : ((sc.s.battery && sc.s.battery.text) || "") }
+            KV { visible: !!sc.core; k: "Fusion Core"
+                 v: sc.core ? sc.core.implementation + (sc.core.cpuTemp >= 0 ? "  ·  processzor " + sc.core.cpuTemp + " °C" : "")
+                              + (sc.core.gpuTemp >= 0 ? "  ·  grafika " + sc.core.gpuTemp + " °C" : "") : "" }
             KV { visible: !!(sc.s.battery && sc.s.battery.health); k: "Akku állapota"; v: (sc.s.battery && sc.s.battery.health) || "" }
             KV { k: "Rendszerlemez"; v: (sc.s.data && sc.s.data.free) ? (sc.s.data.free + " szabad / " + sc.s.data.total) : "—" }
             KV { visible: !!(sc.s.store && sc.s.store.free); k: "Tárhely"; v: (sc.s.store && sc.s.store.free) ? (sc.s.store.free + " szabad / " + sc.s.store.total) : "" }

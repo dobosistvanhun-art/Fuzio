@@ -19,7 +19,7 @@ rootfs_inputs_hash() {
             -not -path '*/__pycache__/*' -not -name '*.pyc' -print0 2>/dev/null | sort -z | xargs -0 sha256sum)
         (cd "$BUILD_DIR" && find config -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum)
         nvidia_disabled || [ ! -d "$(nvidia_ko_dir)" ] || (cd "$(nvidia_ko_dir)" && find . -type f -printf '%P %s %T@\n' | sort)
-        for d in "$(wine_out_dir)" "$(icu_out_dir)" "$(printer_out_dir)"; do
+        for d in "$(wine_out_dir)" "$(icu_out_dir)" "$(printer_out_dir)" "$(core_out_dir)"; do
             [ -d "$d" ] && (cd "$d" && find . -type f -printf '%P %s %T@\n' | sort)
         done
     } | sha256sum | cut -c1-64
@@ -68,6 +68,8 @@ step_rootfs() {
     icu_ready || step_icu
     # M5: Klipper + Moonraker futtatókörnyezet — ha még nincs kész, most készül
     printer_ready || step_printer
+    # 0.0.93: a Fusion Core C++-prototípusa (fusiond-cpp + Fusion.Core QML-modul) — ha még nincs kész, most fordul
+    core_ready || step_core
 
     # a rögzített NVIDIA csomagok helyi .deb fájlként (a forráscsomag nem kerül a képbe)
     local -a nvinc=()
@@ -88,11 +90,12 @@ step_rootfs() {
     FUSION_WINE_BUILD=$(wine_out_dir); FUSION_WINE_ID=$(wine_build_id); FUSION_ICU_BUILD=$(icu_out_dir)
     FUSION_PRINTER_BUILD=$(printer_out_dir); FUSION_PRINTER_ID=$(printer_build_id)
     FUSION_WEBUI_DIR=$(webui_dir)
+    FUSION_CORE_BUILD=$(core_out_dir)
     FUSION_MAINSAIL_CONFIG=$(printer_src_dir mainsail-config "$MAINSAIL_CONFIG_COMMIT")
     FUSION_FLUIDD_CONFIG=$(printer_src_dir fluidd-config "$FLUIDD_CONFIG_COMMIT")
     FUSION_EXTRA_ROOT="$CACHE_DIR/root"
     [ -d "$FUSION_EXTRA_ROOT/lib/modules/$KERNEL_ABI" ] || die "hiányzik a kicsomagolt kernel — előbb: build/fusion-build fetch"
-    export FUSION_ROOT FUSION_VERSION FUSION_MILESTONE KERNEL_ABI FUSION_NVIDIA_KO NVIDIA_MODULES FUSION_BASE_MODULES \
+    export FUSION_ROOT FUSION_VERSION FUSION_MILESTONE KERNEL_ABI FUSION_NVIDIA_KO NVIDIA_MODULES FUSION_BASE_MODULES FUSION_CORE_BUILD \
            FUSION_EXTRA_ROOT EXTRA_MODULES FIRMWARE_FILES FUSION_WINE_BUILD FUSION_WINE_ID FUSION_ICU_BUILD \
            FUSION_PRINTER_BUILD FUSION_PRINTER_ID FUSION_WEBUI_DIR WEBUI_ZIPS FUSION_MAINSAIL_CONFIG FUSION_FLUIDD_CONFIG
     mmdebstrap --mode=root --variant=minbase --arch=amd64 \

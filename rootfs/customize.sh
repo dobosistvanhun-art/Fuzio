@@ -11,6 +11,7 @@ R="$1"
 : "${FUSION_ROOT:?}" "${FUSION_VERSION:?}" "${FUSION_MILESTONE:?}" "${KERNEL_ABI:?}" "${FUSION_BASE_MODULES:?}"
 # 0.0.89: a zárt NVIDIA-driver kikapcsolható (build.conf: NVIDIA_ENABLE=0) — ekkor a FUSION_NVIDIA_KO üres
 FUSION_NVIDIA_KO=${FUSION_NVIDIA_KO:-}; NVIDIA_MODULES=${NVIDIA_MODULES:-}
+: "${FUSION_CORE_BUILD:?}"
 : "${FUSION_EXTRA_ROOT:?}" "${EXTRA_MODULES:?}" "${FIRMWARE_FILES:?}" "${FUSION_WINE_BUILD:?}" "${FUSION_WINE_ID:?}" "${FUSION_ICU_BUILD:?}"
 in_root() { chroot "$R" "$@"; }
 
@@ -180,20 +181,28 @@ in_root /usr/lib/fusion/printer/moonraker-env/bin/python -c 'import tornado, nac
 echo "  [customize] Fúzió Desktop (M6): Fúzió Shell, Fájlkezelő, Beállítások"
 DK="$R/usr/lib/fusion/desktop"
 rm -rf "$DK" "$R/usr/lib/fusion/shell"; mkdir -p "$DK"
-for d in lib qml icons shell files settings tasks disks installer laser camera games ai bin wallpapers; do
+for d in lib qml icons shell files settings tasks disks installer laser camera games ai bin wallpapers core; do
     cp -r "$FUSION_ROOT/desktop/$d" "$DK/"
 done
+# Fusion Core (0.0.93): a C++-forrás nem kell a képbe, csak a lefordított fusiond-cpp és a Fusion.Core QML-modul
+rm -rf "$DK/core/cpp"
+tar -C "$DK/core" -xf "$FUSION_CORE_BUILD/core.tar" ./fusiond-cpp
+mkdir -p "$DK/qml/Fusion"
+tar -C "$DK/core" -xf "$FUSION_CORE_BUILD/core.tar" ./qml
+rm -rf "$DK/qml/Fusion/Core"     # egy fejlesztői fában helyben fordított példány helyett mindig a build-chrootosat
+mv "$DK/core/qml/Fusion/Core" "$DK/qml/Fusion/Core"; rm -rf "$DK/core/qml"
 install -m 0644 "$FUSION_ROOT/desktop/apps.json" "$DK/apps.json"
 find "$DK" -name '__pycache__' -prune -exec rm -rf {} +
 rm -rf "$DK/games/vaskrom/art-src" "$DK/games/vaskrom/windows"   # a rajzolt motorképek forrása (fejlesztői eszköz, numpy) — a képbe csak az img/ kell
 chmod 0755 "$DK/shell/fusion-shell" "$DK/shell/fusion_shell.py" "$DK/files/fusion_files.py" \
     "$DK/settings/fusion_settings.py" "$DK/bin/fusion" "$DK/bin/fusion-notify" "$DK/bin/fusion-sound" "$DK/bin/fusion-drive" "$DK/bin/fusion-style" \
     "$DK/tasks/fusion_tasks_app.py" "$DK/tasks/fusion-tasks-testwin" "$DK/disks/fusion_disks_app.py" "$DK/laser/fusion_laser_app.py" "$DK/camera/fusion_camera_app.py" "$DK/games/vaskrom/fusion_vaskrom.py" "$DK/games/dos/fusion_dos.py" "$DK/installer/fusion_installer_app.py" \
-    "$DK/ai/fusion_ai_app.py" "$DK/ai/tests/fake-claude"
+    "$DK/ai/fusion_ai_app.py" "$DK/ai/tests/fake-claude" \
+    "$DK/core/fusiond" "$DK/core/fusiond.py" "$DK/core/fusiond-cpp" "$DK/core/fusion-core-bench"
 chown -R root:root "$DK"
 # Fúzió API (M8): a `fusion` Python-csomag minden Python-programnak (Fúzió-programok, szkriptek, root-segédek)
 ln -sfn /usr/lib/fusion/desktop/lib/fusion "$R/usr/lib/python3/dist-packages/fusion"
-in_root python3 -c "import fusion, fusion.kv, fusion.hardware, fusion.devices, fusion.notify, fusion.permissions, fusion.schema, fusion.jobs, fusion.cli, fusion.power, fusion.programs, fusion.bluetooth, fusion.printers, fusion.camera, fusion.screen, fusion.style; assert fusion.API_VERSION == 1" \
+in_root python3 -c "import fusion, fusion.kv, fusion.hardware, fusion.devices, fusion.notify, fusion.permissions, fusion.schema, fusion.jobs, fusion.cli, fusion.power, fusion.programs, fusion.bluetooth, fusion.printers, fusion.camera, fusion.screen, fusion.style, fusion.hwinfo, fusion.core; assert fusion.API_VERSION == 1" \
     || { echo "  [customize] HIBA: a Fúzió API (python3 -c 'import fusion') nem tölthető be"; exit 1; }
 ln -sf /usr/lib/fusion/desktop/shell/fusion-shell "$R/usr/bin/fusion-shell"
 ln -sf /usr/lib/fusion/desktop/files/fusion_files.py "$R/usr/bin/fusion-files"
@@ -217,6 +226,11 @@ ln -sf /usr/lib/fusion/desktop/bin/fusion-touchpad "$R/usr/bin/fusion-touchpad"
 ln -sf /usr/lib/fusion/desktop/bin/fusion-style "$R/usr/bin/fusion-style"
 ln -sf /usr/lib/fusion/desktop/bin/fusion-screenshot "$R/usr/bin/fusion-screenshot"
 ln -sf /usr/lib/fusion/desktop/tasks/fusion_tasks_app.py "$R/usr/bin/fusion-tasks"
+ln -sf /usr/lib/fusion/desktop/core/fusion-core-bench "$R/usr/bin/fusion-core-bench"
+# a Fusion Core C++-változata és QML-modulja betölthető-e a kép Qt-jával (hiányzó könyvtár → itt derül ki)
+in_root ldd /usr/lib/fusion/desktop/core/fusiond-cpp /usr/lib/fusion/desktop/qml/Fusion/Core/libfusioncoreplugin.so \
+    | grep -q 'not found' && { echo "  [customize] HIBA: a Fusion Core C++-részéhez hiányzik egy könyvtár:"; \
+    in_root ldd /usr/lib/fusion/desktop/core/fusiond-cpp /usr/lib/fusion/desktop/qml/Fusion/Core/libfusioncoreplugin.so | grep 'not found'; exit 1; }
 ln -sf /usr/lib/fusion/desktop/disks/fusion_disks_app.py "$R/usr/bin/fusion-disks"
 ln -sf /usr/lib/fusion/desktop/laser/fusion_laser_app.py "$R/usr/bin/fusion-laser"
 ln -sf /usr/lib/fusion/desktop/camera/fusion_camera_app.py "$R/usr/bin/fusion-camera"

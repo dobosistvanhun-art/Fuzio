@@ -1,0 +1,166 @@
+"""a Fusion Core (fusiond) kezelése (0.0.93): állapot, a megvalósítás választása (python / cpp), önteszt.
+A szerződés: docs/api/core.md, desktop/core/dbus/org.fusionos.Core.xml. A mérés: fusion-core-bench.
+
+    status()          {"running", "implementation", "version", "api", "modules", "pingMs", "selected", "cppAvailable"}
+    use(impl)         "python" / "cpp" → ~/.config/fusion/core-impl, és a szolgáltatás újraindul
+    selftest()        mindkét megvalósítás saját buszon + a Fusion.Core QML-modul + a munkamenet-busz (aktiválás)
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+CORE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))), "core")
+QML_DIR = os.path.join(os.path.dirname(CORE_DIR), "qml")
+IMPLS = ("python", "cpp")
+
+
+def _cfg():
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "fusion", "core-impl")
+
+
+def selected():
+    try:
+        v = open(_cfg()).read().strip()
+    except OSError:
+        v = ""
+    return v if v in IMPLS else "python"
+
+
+def cpp_available():
+    return os.access(os.path.join(CORE_DIR, "fusiond-cpp"), os.X_OK)
+
+
+def _gio():
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+    return Gio, GLib
+
+
+def _conn(address=None):
+    Gio, _ = _gio()
+    if address:
+        return Gio.DBusConnection.new_for_address_sync(
+            address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+            None, None)
+    return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+
+
+def _ping(conn, timeout_ms=5000):
+    _, GLib = _gio()
+    t = time.perf_counter()
+    r = conn.call_sync("org.fusionos.Core", "/org/fusionos/Core", "org.fusionos.Core", "Ping", None,
+                       GLib.VariantType("(s)"), 0, timeout_ms, None).unpack()[0]
+    return r, (time.perf_counter() - t) * 1000
+
+
+def _get_all(conn, path, iface):
+    _, GLib = _gio()
+    return conn.call_sync("org.fusionos.Core", path, "org.freedesktop.DBus.Properties", "GetAll",
+                          GLib.Variant("(s)", (iface,)), GLib.VariantType("(a{sv})"), 0, 5000, None).unpack()[0]
+
+
+def status():
+    out = {"running": False, "implementation": "", "version": "", "api": None, "modules": [], "pingMs": None,
+           "selected": selected(), "cppAvailable": cpp_available()}
+    try:
+        conn = _conn()
+        impl, ms = _ping(conn)                      # D-Bus-aktiválás: ha nem fut, ez elindítja
+        c = _get_all(conn, "/org/fusionos/Core", "org.fusionos.Core")
+        out.update(running=True, implementation=impl, version=c.get("Version", ""), api=c.get("ApiVersion"),
+                   modules=list(c.get("Modules", [])), pingMs=round(ms, 2))
+    except Exception as e:                          # nincs busz / nem indul — az állapot ezt mondja
+        out["error"] = str(e)
+    return out
+
+
+def use(impl):
+    if impl not in IMPLS:
+        raise ValueError("python vagy cpp")
+    if impl == "cpp" and not cpp_available():
+        raise ValueError("a C++-változat nincs a rendszerképben (fusiond-cpp)")
+    os.makedirs(os.path.dirname(_cfg()), exist_ok=True)
+    with open(_cfg(), "w") as f:
+        f.write(impl + "\n")
+    # újraindítás: a systemd felhasználói egységén át (ha van), különben a futó példány leállítása (a következő
+    # kérés D-Bus-aktiválással az újat indítja)
+    if subprocess.run(["systemctl", "--user", "restart", "fusion-core.service"], capture_output=True).returncode != 0:
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "fusiond(-cpp|\\.py)"], capture_output=True)
+    return f"a Fusion Core megvalósítása: {impl}"
+
+
+def _private_bus():
+    tmp = tempfile.mkdtemp()
+    conf = os.path.join(tmp, "bus.conf")
+    with open(conf, "w") as f:
+        f.write(f"""<busconfig><type>session</type><listen>unix:path={tmp}/bus</listen>
+<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy>
+</busconfig>""")
+    bus = subprocess.Popen(["dbus-daemon", f"--config-file={conf}", "--nofork", "--print-address"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return bus, bus.stdout.readline().strip()
+
+
+def _try_impl(cmd, address):
+    env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address)
+    p = subprocess.Popen(cmd, env=env, stderr=subprocess.DEVNULL)
+    try:
+        conn = _conn(address)
+        for _ in range(300):
+            try:
+                impl, _ms = _ping(conn, 500)
+                pw = _get_all(conn, "/org/fusionos/Core/Power", "org.fusionos.Core.Power")
+                return f"ok:{impl}" if "Percent" in pw else "hiba:power"
+            except Exception:
+                time.sleep(0.03)
+        return "hiba:nem-indult"
+    finally:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def selftest():
+    """{"python": "ok:python", "cpp": "ok:cpp" | "nincs", "qml": "ok" | "hiba:…", "session": "ok:python" | "hiba:…"}"""
+    res = {}
+    bus, address = _private_bus()
+    try:
+        res["python"] = _try_impl([sys.executable, "-s", os.path.join(CORE_DIR, "fusiond.py")], address)
+        res["cpp"] = _try_impl([os.path.join(CORE_DIR, "fusiond-cpp")], address) if cpp_available() else "nincs"
+        # a QML-modul: betölthető-e a PyQt6 QML-motorjába (ahogy a Shell használja), és ad-e adatot
+        code = (
+            "import sys\n"
+            "from PyQt6.QtCore import QCoreApplication, QTimer, QUrl\n"
+            "from PyQt6.QtQml import QQmlEngine, QQmlComponent\n"
+            "app = QCoreApplication(sys.argv)\n"
+            f"e = QQmlEngine(); e.addImportPath({QML_DIR!r})\n"
+            "c = QQmlComponent(e)\n"
+            "c.setData(b'import QtQml\\nimport Fusion.Core\\nQtObject { property bool ok: Power.available }', QUrl('file:///t.qml'))\n"
+            "o = c.create()\n"
+            "if o is None:\n    print('hiba:' + ';'.join(x.toString() for x in c.errors())[:120]); sys.exit(0)\n"
+            "def done():\n    print('ok' if o.property('ok') else 'hiba:nincs-adat'); app.quit()\n"
+            "QTimer.singleShot(3000, done)\n"
+            "app.exec()\n")
+        p = subprocess.Popen([sys.executable, "-s", os.path.join(CORE_DIR, "fusiond.py")],
+                             env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address), stderr=subprocess.DEVNULL)
+        try:
+            r = subprocess.run([sys.executable, "-s", "-c", code], capture_output=True, text=True, timeout=30,
+                               env=dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address, QT_QPA_PLATFORM="offscreen"))
+            res["qml"] = (r.stdout.strip().splitlines() or ["hiba:" + r.stderr.strip()[-120:]])[-1]
+        except subprocess.TimeoutExpired:
+            res["qml"] = "hiba:időtúllépés"
+        finally:
+            p.terminate()
+    finally:
+        bus.terminate()
+    # a munkamenet-busz: D-Bus-aktiválással elindul-e (ahogy a Shell használja)
+    try:
+        impl, _ms = _ping(_conn(), 10000)
+        res["session"] = "ok:" + impl
+    except Exception as e:
+        res["session"] = "hiba:" + str(e)[:80]
+    return res

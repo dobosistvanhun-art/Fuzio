@@ -6,6 +6,10 @@
     fusion hwinfo [--json]                    a gép hardvere: processzor, memória, grafika, lemezek, hálózat, hang,
                                               USB, akku, hőmérők (0.0.90, csak olvas)
     fusion hwinfo monitor [--json]            pillanatnyi terhelés (1 mp-es mérés): processzor, memória, lemez, hálózat
+    fusion core [--json]                      a Fusion Core (fusiond, 0.0.93): fut-e, melyik megvalósítás, késés
+    fusion core use python|cpp                a megvalósítás választása (újraindítja a szolgáltatást)
+    fusion core selftest [--json]             mindkét megvalósítás + a Fusion.Core QML-modul + a munkamenet-busz
+    fusion core bench [mp]                    = fusion-core-bench: a két megvalósítás összemérése ezen a gépen
     fusion devices [list] [--json]            eszközszerepek: állapot, eszköz, rögzítés, ki használja (COM)
     fusion devices assign <szerep> <eszköz>   pl. assign laser ttyUSB0 (a fusion-admin kapun át)
     fusion devices forget <szerep>
@@ -39,7 +43,7 @@ import os
 import shutil
 import sys
 
-from . import (API_VERSION, MEDIA, PREFIX, RUN, bluetooth, camera, devices, hardware, hwinfo, jobs, kv, notify, permissions,
+from . import (API_VERSION, MEDIA, PREFIX, RUN, bluetooth, camera, core, devices, hardware, hwinfo, jobs, kv, notify, permissions,
                power, printers, programs, schema, trash, ui, users)
 
 
@@ -202,6 +206,33 @@ def main(argv=None):
             d = {k: v for k, v in hardware.display().items() if k != "raw"}
             _out(d, as_json, lambda: hardware.summary())
             return 0
+        if cmd == "core":
+            sub = rest[0] if rest else "status"
+            if sub == "status":
+                st = core.status()
+                _out(st, as_json, lambda: (
+                    f"Fusion Core: fut ({st['implementation']}), Fúzió {st['version']}, API {st['api']}, modulok: "
+                    f"{', '.join(st['modules'])}, Ping {st['pingMs']} ms" if st["running"] else
+                    f"Fusion Core: nem érhető el ({st.get('error', '?')})")
+                    + f"\nválasztott megvalósítás: {st['selected']}" + ("" if st["cppAvailable"] else " (a C++ nincs meg)"))
+                return 0 if st["running"] else 1
+            if sub == "use":
+                if len(rest) != 2:
+                    raise UsageError("használat: fusion core use python|cpp")
+                try:
+                    msg = core.use(rest[1])
+                except ValueError as e:
+                    raise UsageError(str(e))
+                _out({"ok": True, "message": msg}, as_json, msg)
+                return 0
+            if sub == "selftest":
+                r = core.selftest()
+                _out(r, as_json, lambda: "\n".join(f"{k:8} {v}" for k, v in r.items()))
+                return 0 if all(v.startswith("ok") or v == "nincs" for v in r.values()) else 1
+            if sub == "bench":
+                os.execv(sys.executable, [sys.executable, "-s", os.path.join(core.CORE_DIR, "fusion-core-bench")] + rest[1:]
+                         + (["--json"] if as_json else []))
+            raise UsageError("használat: fusion core [status|use python|cpp|selftest|bench [mp]]")
         if cmd == "hwinfo":
             if rest[:1] == ["monitor"]:
                 import time

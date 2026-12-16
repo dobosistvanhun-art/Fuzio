@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""fusion-core-bench — a Fusion Core két megvalósításának összemérése a valódi gépen (0.0.93; az audit 2. lépésének
+kapuja: „ZBookos mérés → nyelvi döntés”). Root nélkül, a futó rendszert nem zavarja: mindkét szolgáltatást egy saját,
+ideiglenes D-Bus-buszon indítja, a valódi /sys-ből olvasnak.
+
+Mérés megvalósításonként:
+  indulás     a programindítástól a név (org.fusionos.Core) megjelenéséig
+  memória     RSS és PSS (a megosztott könyvtárak arányos része nélkül/­vel) a beállás után
+  ébresztés   kontextusváltások és processzoridő üresjáratban (alapból 60 mp) — ez a laptop akkuját érinti
+  késés       Ping oda-vissza (átlag, 95 %), a változás → PropertiesChanged (Refresh után)
+
+    fusion-core-bench [mp]         (alap: 60)        → kiírja, és elmenti: ~/fusion-core-meres.txt
+    fusion-core-bench --json [mp]
+"""
+import json
+import os
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TCK = os.sysconf("SC_CLK_TCK")
+
+
+def impls():
+    out = [("python", [sys.executable, "-s", os.path.join(HERE, "fusiond.py")])]
+    cpp = os.path.join(HERE, "fusiond-cpp")
+    if os.access(cpp, os.X_OK):
+        out.append(("cpp", [cpp]))
+    return out
+
+
+def proc_stats(pid):
+    st = {}
+    with open(f"/proc/{pid}/status") as f:
+        for line in f:
+            k, _, v = line.partition(":")
+            if k in ("VmRSS", "voluntary_ctxt_switches", "nonvoluntary_ctxt_switches"):
+                st[k] = int(v.split()[0])
+    try:
+        with open(f"/proc/{pid}/smaps_rollup") as f:
+            for line in f:
+                if line.startswith("Pss:"):
+                    st["Pss"] = int(line.split()[1])
+    except OSError:
+        st["Pss"] = None
+    with open(f"/proc/{pid}/stat") as f:
+        p = f.read().rsplit(")", 1)[1].split()
+    st["cpu"] = (int(p[11]) + int(p[12])) / TCK          # utime + stime, mp
+    return st
+
+
+def call(conn, path, iface, method, sig=None):
+    return conn.call_sync("org.fusionos.Core", path, iface, method, None, GLib.VariantType(sig) if sig else None,
+                          0, 5000, None)
+
+
+def measure(name, cmd, address, idle_s):
+    conn = Gio.DBusConnection.new_for_address_sync(
+        address, Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+    env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=address)
+    t0 = time.monotonic()
+    p = subprocess.Popen(cmd, env=env, stderr=subprocess.DEVNULL)
+    r = {"impl": name}
+    try:
+        while time.monotonic() - t0 < 15:
+            has = conn.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+                                 GLib.Variant("(s)", ("org.fusionos.Core",)), GLib.VariantType("(b)"), 0, 2000, None).unpack()[0]
+            if has:
+                break
+            time.sleep(0.005)
+        else:
+            r["error"] = "nem indult el 15 mp alatt"
+            return r
+        r["start_ms"] = round((time.monotonic() - t0) * 1000, 1)
+        time.sleep(2)                                                      # beállás
+        # késés: Ping oda-vissza
+        lat = []
+        for _ in range(300):
+            a = time.perf_counter()
+            call(conn, "/org/fusionos/Core", "org.fusionos.Core", "Ping", "(s)")
+            lat.append((time.perf_counter() - a) * 1000)
+        lat.sort()
+        r["ping_ms"] = round(statistics.mean(lat), 3)
+        r["ping_p95_ms"] = round(lat[int(len(lat) * 0.95)], 3)
+        # változás → jelzés: Refresh, és várjuk a PropertiesChanged-et (csak ha valóban változott valami; a valódi
+        # gépen ezért a Refresh oda-visszát mérjük, és külön a jelzés útját egy GetAll-lal)
+        ref = []
+        for _ in range(50):
+            a = time.perf_counter()
+            call(conn, "/org/fusionos/Core/Power", "org.fusionos.Core.Power", "Refresh")
+            ref.append((time.perf_counter() - a) * 1000)
+        r["refresh_ms"] = round(statistics.mean(ref), 3)
+        a = time.perf_counter()
+        conn.call_sync("org.fusionos.Core", "/org/fusionos/Core/Hardware", "org.freedesktop.DBus.Properties", "GetAll",
+                       GLib.Variant("(s)", ("org.fusionos.Core.Hardware",)), None, 0, 5000, None)
+        r["getall_ms"] = round((time.perf_counter() - a) * 1000, 3)
+        # üresjárat: ébresztések és processzoridő
+        s1 = proc_stats(p.pid)
+        time.sleep(idle_s)
+        s2 = proc_stats(p.pid)
+        sw = (s2["voluntary_ctxt_switches"] + s2["nonvoluntary_ctxt_switches"]
+              - s1["voluntary_ctxt_switches"] - s1["nonvoluntary_ctxt_switches"])
+        r["wakeups_per_min"] = round(sw * 60.0 / idle_s, 1)
+        r["cpu_ms_per_min"] = round((s2["cpu"] - s1["cpu"]) * 1000 * 60.0 / idle_s, 1)
+        r["rss_mb"] = round(s2["VmRSS"] / 1024, 1)
+        r["pss_mb"] = round(s2["Pss"] / 1024, 1) if s2.get("Pss") is not None else None
+    finally:
+        p.terminate()
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        time.sleep(0.3)
+    return r
+
+
+def main():
+    args = [a for a in sys.argv[1:] if a != "--json"]
+    idle = int(args[0]) if args and args[0].isdigit() else 60
+    tmp = tempfile.mkdtemp()
+    conf = os.path.join(tmp, "bus.conf")
+    with open(conf, "w") as f:
+        f.write(f"""<busconfig><type>session</type><listen>unix:path={tmp}/bus</listen>
+<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy>
+</busconfig>""")
+    bus = subprocess.Popen(["dbus-daemon", f"--config-file={conf}", "--nofork", "--print-address"],
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    address = bus.stdout.readline().strip()
+    res = []
+    try:
+        for name, cmd in impls():
+            if "--json" not in sys.argv:
+                print(f"mérés: {name} (~{idle + 5} mp) …", flush=True)
+            res.append(measure(name, cmd, address, idle))
+    finally:
+        bus.terminate()
+    info = {"kernel": os.uname().release, "idle_s": idle, "results": res,
+            "machine": open("/sys/class/dmi/id/product_name").read().strip() if os.path.exists("/sys/class/dmi/id/product_name") else ""}
+    if "--json" in sys.argv:
+        print(json.dumps(info, ensure_ascii=False, indent=1))
+        return
+    lines = [f"Fusion Core mérés — {info['machine'] or 'gép'}, kernel {info['kernel']}, üresjárat {idle} mp", ""]
+    rows = [("indulás", "start_ms", "ms"), ("memória (RSS)", "rss_mb", "MB"), ("memória (PSS)", "pss_mb", "MB"),
+            ("ébresztés", "wakeups_per_min", "/perc"), ("processzoridő", "cpu_ms_per_min", "ms/perc"),
+            ("Ping", "ping_ms", "ms"), ("Ping 95 %", "ping_p95_ms", "ms"), ("Refresh", "refresh_ms", "ms"),
+            ("GetAll (Hardware)", "getall_ms", "ms")]
+    lines.append(f"{'':20}" + "".join(f"{r['impl']:>14}" for r in res))
+    for label, key, unit in rows:
+        lines.append(f"{label:20}" + "".join(f"{(str(r.get(key)) + ' ' + unit) if r.get(key) is not None else '—':>14}"
+                                            for r in res))
+    for r in res:
+        if r.get("error"):
+            lines.append(f"HIBA ({r['impl']}): {r['error']}")
+    text = "\n".join(lines)
+    print(text)
+    out = os.path.expanduser("~/fusion-core-meres.txt")
+    with open(out, "w") as f:
+        f.write(text + "\n\n" + json.dumps(info, ensure_ascii=False, indent=1) + "\n")
+    print(f"\nelmentve: {out}")
+
+
+if __name__ == "__main__":
+    main()

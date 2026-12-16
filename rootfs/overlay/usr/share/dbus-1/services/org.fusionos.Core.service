@@ -1,0 +1,5 @@
+# Fusion Core (0.0.93): az első kérés elindítja a szolgáltatást (a systemd felhasználói egységén át)
+[D-BUS Service]
+Name=org.fusionos.Core
+Exec=/usr/lib/fusion/desktop/core/fusiond
+SystemdService=fusion-core.service

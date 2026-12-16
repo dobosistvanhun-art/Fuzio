@@ -28,6 +28,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lib"))         # a forr�
 sys.path.insert(0, "/usr/lib/fusion/desktop/lib")                       # a rendszerképben
 from fusion import hwinfo, power  # noqa: E402
 
+# a tesztekhez: hamis /sys (FUSION_CORE_SYSFS=/tmp/x/sys) — a C++-változat ugyanezt érti
+SYSFS = os.environ.get("FUSION_CORE_SYSFS", "/sys")
+power.PS_DIR = os.path.join(SYSFS, "class", "power_supply")
+
 BUS_NAME = "org.fusionos.Core"
 BASE = "/org/fusionos/Core"
 API_VERSION = 1
@@ -36,7 +40,7 @@ TEMP_POLL_S = 5
 
 
 def _xml():
-    for p in (os.path.join(HERE, "dbus", "org.fusionos.Core.xml"), "/usr/lib/fusion/core/dbus/org.fusionos.Core.xml"):
+    for p in (os.path.join(HERE, "dbus", "org.fusionos.Core.xml"), "/usr/lib/fusion/desktop/core/dbus/org.fusionos.Core.xml"):
         if os.path.exists(p):
             return Gio.DBusNodeInfo.new_for_xml(open(p).read())
     raise SystemExit("fusiond: hiányzik a szerződés (org.fusionos.Core.xml)")
@@ -69,7 +73,7 @@ def read_power():
 
 
 def read_temps():
-    temps = hwinfo._hwmon("/sys")
+    temps = hwinfo._hwmon(SYSFS)
     cpu = [t["c"] for t in temps if t["chip"] in ("coretemp", "k10temp", "zenpower")]
     gpu = [t["c"] for t in temps if t["chip"] in ("nouveau", "amdgpu", "radeon", "i915", "xe")]
     return {"CpuTemp": int(round(max(cpu))) if cpu else -1, "GpuTemp": int(round(max(gpu))) if gpu else -1,

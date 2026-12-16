@@ -1,0 +1,11 @@
+# Fusion Core munkamenet-szolgáltatás (0.0.93) — Power, Hardware; leírás: docs/api/core.md
+[Unit]
+Description=Fusion Core (fusiond)
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.fusionos.Core
+ExecStart=/usr/lib/fusion/desktop/core/fusiond
+Restart=on-failure
+RestartSec=2

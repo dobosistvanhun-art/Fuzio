@@ -1,3 +1,5 @@
 build/cache/
 build/out/
 __pycache__/
+desktop/qml/Fusion/
+desktop/core/fusiond-cpp

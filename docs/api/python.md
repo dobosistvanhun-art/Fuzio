@@ -7,6 +7,7 @@
 | `fusion.schema` | `validate_program()`, `validate_role()`, `validate_file()`, `apply_recipe()`, `describe()` — [leirok.md](leirok.md) |
 | `fusion.hardware` | `display()` (profil, állapot, driver, adapterek), `summary()` — csak olvas |
 | `fusion.hwinfo` | `inventory(sysfs, procfs)` — a gép hardvere (mint a `fusion hwinfo --json`), `Monitor(procfs, sysfs).sample()` — terhelés két hívás különbségéből, `human(bájt)` — csak olvas, root nélkül (0.0.90) |
+| `fusion.core` | a Fusion Core (fusiond) kezelése: `status()`, `use("python"|"cpp")`, `selftest()` — a szerződés: [core.md](core.md) (0.0.93) |
 | `fusion.devices` | `roles()`, `present()`, `com_usage()`, `assign(szerep, eszköz)`, `forget(szerep)` (a `fusion-admin` kapun át) |
 | `fusion.programs` | `list_programs()`, `info(id)`, `run(id, fájlok)`, `opener(fájl)`, `users_of(szerep)` — a Programkezelő felülete |
 | `fusion.power` | `batteries()` (töltöttség, töltés / merülés, becsült idő, állapot a gyárihoz képest, ciklusok), `ac_online()`, `summary()` |
