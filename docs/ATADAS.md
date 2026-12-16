@@ -9,6 +9,15 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.94: Core-döntés (C++), kevesebb ébresztés
+- ZBook-mérés (0.0.93, `fusion core bench`): indulás python 244 / cpp 35 ms, PSS 14,7 / 4,5 MB, CPU 50 / 30 ms/perc,
+  Refresh 2,0 / 0,8 ms, ébresztés 240 / 299 /perc; akku ki-be: az irányítópult azonnal vált. 0 uevent 30 mp alatt →
+  az ébresztést a hőmérők teljes körbeolvasása okozta.
+- **István döntései: a Core nyelve C++; a modulok sorrendje: Network → Devices → Storage → Graphics → Process.**
+- Kész: a hőmérők listája egyszer, 5 mp: csak a fő hőmérők, 30 mp: mind (mindkét változat); a C++ az alap
+  (`fusiond`, `fusion.core`); a `selftest` QML-próbája QtQuickkal. Szerződés-teszt 17/17.
+- **Következő:** ZBook-on újramérni az ébresztést (`fusion core bench`); utána a Network modul (iwd-jelzések) C++-ban.
+
 ## 2026-12-16 — 0.0.93: Fusion Core (szerződés + Python / C++ fusiond + Fusion.Core QML), magyar billentyűzet a mentőhéjban
 - ZBook a 0.0.92-vel: **minden rendben** (István, 13:15) — a 7.0-s kernel, a Wine 12.0-rc2, a 0.0.88–0.0.92 együtt.
 - István: „4. és 3. pont mehet”, „Folytathatod, a végén mehet a mainre” (a félkész munka közben a `munka/0.0.93` ágon

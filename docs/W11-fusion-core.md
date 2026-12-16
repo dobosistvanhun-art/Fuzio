@@ -55,3 +55,18 @@ A 0.0.93 az (1)–(2) lépés; a kapu (mérés, döntés) István gépén jön.
 - Futó gépen: `fusion core use python` (ha a C++-változattal gond van); az irányítópult a Core nélkül is működik
   (a `CoreBridge.qml` betöltési hibájakor a régi adatokból).
 - A forrásban: a 0.0.92 (`73df3df`) állapota; a `core` build-lépés önálló.
+
+## 0.0.94 — a ZBook-mérés és ami belőle következett
+- István mérése (`~/fusion-core-meres.txt`, 60 mp üresjárat): indulás python 244 / cpp 35 ms, PSS 14,7 / 4,5 MB,
+  processzoridő 50 / 30 ms/perc, Ping 0,39 / 0,31 ms, Refresh 2,0 / 0,8 ms, **ébresztés 240 / 299 /perc**.
+  Az akku ki-be teszt: az irányítópult azonnal váltott (uevent → jelzés → QML).
+- Az ébresztés oka: **nem** a kernel eszközjelzései (István: 0 uevent 30 mp alatt, közvetlen netlink-figyeléssel), a
+  felhőben (nincs hőmérő, nincs akku) 12/perc — vagyis a sysfs-olvasások: a hőmérők 5 mp-enkénti teljes körbeolvasása
+  (névvel, címkével; a coretemp minden magja külön olvasás, a processzort is felébreszti).
+- Javítás mindkét megvalósításban: a hőmérők listája (chip, címke, út) egyszer; 5 mp-enként csak a fő hőmérők
+  (processzor-csomag, GPU), 30 mp-enként mind. A szerződés-teszt 17/17. **A ZBookon újramérendő.**
+- `fusion core selftest` „qml” sora: a teszt `import QtQml`-t használt, amihez a képből hiányzik a QtQml.Models — a
+  modul maga működött (az irányítópult frissült); most `import QtQuick` (a felhőben QtQml.Models nélkül próbálva: ok).
+- **István döntése (2026-12-16 15:03): a Core nyelve C++; a modulok sorrendje jóváhagyva** (Network → Devices →
+  Storage → Graphics → Process). A 0.0.94-ben a C++-változat lett az alap (`fusiond` indító, `fusion.core.selected()`);
+  a build-teszt elvárása: `session=ok:cpp`.

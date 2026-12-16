@@ -2,7 +2,7 @@
 A szerződés: docs/api/core.md, desktop/core/dbus/org.fusionos.Core.xml. A mérés: fusion-core-bench.
 
     status()          {"running", "implementation", "version", "api", "modules", "pingMs", "selected", "cppAvailable"}
-    use(impl)         "python" / "cpp" → ~/.config/fusion/core-impl, és a szolgáltatás újraindul
+    use(impl)         "cpp" (alap, 0.0.94) / "python" → ~/.config/fusion/core-impl, és a szolgáltatás újraindul
     selftest()        mindkét megvalósítás saját buszon + a Fusion.Core QML-modul + a munkamenet-busz (aktiválás)
 """
 import os
@@ -25,7 +25,9 @@ def selected():
         v = open(_cfg()).read().strip()
     except OSError:
         v = ""
-    return v if v in IMPLS else "python"
+    if v in IMPLS:
+        return v
+    return "cpp" if cpp_available() else "python"     # 0.0.94: István döntése — a Core nyelve C++
 
 
 def cpp_available():
@@ -131,15 +133,17 @@ def selftest():
     try:
         res["python"] = _try_impl([sys.executable, "-s", os.path.join(CORE_DIR, "fusiond.py")], address)
         res["cpp"] = _try_impl([os.path.join(CORE_DIR, "fusiond-cpp")], address) if cpp_available() else "nincs"
-        # a QML-modul: betölthető-e a PyQt6 QML-motorjába (ahogy a Shell használja), és ad-e adatot
+        # a QML-modul: betölthető-e a PyQt6 QML-motorjába (ahogy a Shell használja: QtQuick, mert a képben a
+        # „QtQml” importhoz kellő QtQml.Models nincs — 0.0.94, ZBook), és ad-e adatot
         code = (
             "import sys\n"
-            "from PyQt6.QtCore import QCoreApplication, QTimer, QUrl\n"
+            "from PyQt6.QtCore import QTimer, QUrl\n"
+            "from PyQt6.QtGui import QGuiApplication\n"
             "from PyQt6.QtQml import QQmlEngine, QQmlComponent\n"
-            "app = QCoreApplication(sys.argv)\n"
+            "app = QGuiApplication(sys.argv)\n"
             f"e = QQmlEngine(); e.addImportPath({QML_DIR!r})\n"
             "c = QQmlComponent(e)\n"
-            "c.setData(b'import QtQml\\nimport Fusion.Core\\nQtObject { property bool ok: Power.available }', QUrl('file:///t.qml'))\n"
+            "c.setData(b'import QtQuick\\nimport Fusion.Core\\nItem { property bool ok: Power.available }', QUrl('file:///t.qml'))\n"
             "o = c.create()\n"
             "if o is None:\n    print('hiba:' + ';'.join(x.toString() for x in c.errors())[:120]); sys.exit(0)\n"
             "def done():\n    print('ok' if o.property('ok') else 'hiba:nincs-adat'); app.quit()\n"

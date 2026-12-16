@@ -4,7 +4,7 @@
 //
 // Felépítés: egy QDBusVirtualObject kezeli a /org/fusionos/Core fát (Introspect, Properties.Get/GetAll, a metódusok),
 // a változásokat PropertiesChanged jelzéssel közli. Események: a kernel uevent-jelzései (netlink) a power_supply
-// alrendszerre; 60 mp-enként újraolvasás (becsült idő), a hőmérők 5 mp-enként (jelzés csak 1 °C változásnál).
+// alrendszerre; 60 mp-enként újraolvasás (becsült idő); a fő hőmérők 5, mind 30 mp-enként (jelzés csak 1 °C-nál).
 // A gép leírása (Inventory) ritka: a `fusion hwinfo --json` kimenetét adja vissza (egy helyen legyen a leltár).
 #include <QCoreApplication>
 #include <QDBusArgument>
@@ -125,31 +125,66 @@ static QVariantMap readPower() {
 }
 
 // --- hőmérők (hwmon) ---
-static QVariantMap readTemps() {
-    TempList temps;
-    double cpu = -1, gpu = -1;
-    const QString base = sysfs() + QStringLiteral("/class/hwmon");
-    const QStringList mons = QDir(base).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-    static const QStringList cpuChips = {"coretemp", "k10temp", "zenpower"};
-    static const QStringList gpuChips = {"nouveau", "amdgpu", "radeon", "i915", "xe"};
-    for (const QString &m : mons) {
-        const QString d = base + "/" + m;
-        QString chip = readFile(d + "/name");
-        if (chip.isEmpty()) chip = m;
-        QStringList files = QDir(d).entryList({"temp*_input"}, QDir::Files, QDir::Name);
-        for (const QString &f : files) {
-            long v = readLong(d + "/" + f, 0);
-            if (v <= 0) continue;
-            const QString n = f.left(f.size() - 6);
-            QString label = readFile(d + "/" + n + "_label");
-            double c = std::round(v / 100.0) / 10.0;
-            temps.append({chip, label.isEmpty() ? n : label, c});
-            if (cpuChips.contains(chip)) cpu = std::max(cpu, c);
-            if (gpuChips.contains(chip)) gpu = std::max(gpu, c);
+// --- hőmérők (hwmon) — 0.0.94: a lista (chip, címke, út) egyszer; 5 mp-enként csak a fő hőmérők (processzor-csomag,
+// GPU), 30 mp-enként mind (a ZBook-mérés szerint minden sysfs-olvasás ébreszt; a coretemp magonként a processzort is)
+struct Sensor { QString chip, label, path; };
+struct Sensors {
+    QList<Sensor> all, cpu, gpu;
+    Sensors() {
+        static const QStringList cpuChips = {"coretemp", "k10temp", "zenpower"};
+        static const QStringList gpuChips = {"nouveau", "amdgpu", "radeon", "i915", "xe"};
+        const QString base = sysfs() + QStringLiteral("/class/hwmon");
+        const QStringList mons = QDir(base).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &m : mons) {
+            const QString d = base + "/" + m;
+            QString chip = readFile(d + "/name");
+            if (chip.isEmpty()) chip = m;
+            const QStringList files = QDir(d).entryList({"temp*_input"}, QDir::Files, QDir::Name);
+            for (const QString &f : files) {
+                const QString n = f.left(f.size() - 6);
+                QString label = readFile(d + "/" + n + "_label");
+                all.append({chip, label.isEmpty() ? n : label, d + "/" + f});
+            }
         }
+        QList<Sensor> pkg;
+        for (const Sensor &s : all) {
+            if (cpuChips.contains(s.chip)) {
+                cpu.append(s);
+                if (s.label.startsWith("Package") || s.label.startsWith("Tdie") || s.label.startsWith("Tctl")) pkg.append(s);
+            }
+            if (gpuChips.contains(s.chip) && gpu.isEmpty()) gpu.append(s);
+        }
+        if (!pkg.isEmpty()) cpu = pkg;
     }
-    return {{"CpuTemp", cpu < 0 ? -1 : int(std::lround(cpu))}, {"GpuTemp", gpu < 0 ? -1 : int(std::lround(gpu))},
-            {"Temperatures", QVariant::fromValue(temps)}};
+    static double c(const QString &path) {
+        long v = readLong(path, 0);
+        return v > 0 ? std::round(v / 100.0) / 10.0 : -1;
+    }
+    QVariantMap key() const {
+        double cpuMax = -1, gpuMax = -1;
+        for (const Sensor &s : cpu) cpuMax = std::max(cpuMax, c(s.path));
+        for (const Sensor &s : gpu) gpuMax = std::max(gpuMax, c(s.path));
+        return {{"CpuTemp", cpuMax < 0 ? -1 : int(std::lround(cpuMax))}, {"GpuTemp", gpuMax < 0 ? -1 : int(std::lround(gpuMax))}};
+    }
+    TempList full() const {
+        TempList out;
+        for (const Sensor &s : all) {
+            double v = c(s.path);
+            if (v >= 0) out.append({s.chip, s.label, v});
+        }
+        return out;
+    }
+};
+
+static Sensors &sensors() {
+    static Sensors s;
+    return s;
+}
+
+static QVariantMap readTemps(bool full = true) {
+    QVariantMap r = sensors().key();
+    if (full) r.insert("Temperatures", QVariant::fromValue(sensors().full()));
+    return r;
 }
 
 static QString fusionVersion() {
@@ -306,11 +341,13 @@ int main(int argc, char **argv) {
             qWarning("fusiond-cpp: nincs uevent-figyelés — csak időzítve frissít");
         }
     }
-    QTimer powerTimer, tempTimer;
+    QTimer powerTimer, tempTimer, tempFullTimer;
     QObject::connect(&powerTimer, &QTimer::timeout, [&]() { core.update(IF_POWER, readPower(), bus); });
-    QObject::connect(&tempTimer, &QTimer::timeout, [&]() { core.update(IF_HW, readTemps(), bus); });
+    QObject::connect(&tempTimer, &QTimer::timeout, [&]() { core.update(IF_HW, readTemps(false), bus); });
+    QObject::connect(&tempFullTimer, &QTimer::timeout, [&]() { core.update(IF_HW, readTemps(true), bus); });
     powerTimer.start(60000);
     tempTimer.start(5000);
+    tempFullTimer.start(30000);
     int rc = app.exec();
     if (fd >= 0) ::close(fd);
     return rc;

@@ -315,7 +315,7 @@ step_test() {
             _check "$log" "FUSION-M6: COSMIC library=1/library overview=1/overview keys=2 dock=[1-9]" "programtár (Super+A), áttekintő (Super+W), dokk" || ok_run=0
             _check "$log" "FUSION-M6: STYLE picom=fut mode=xrender include=van" "megjelenés: kompozitor (picom, a VM-profilban XRender), JWM-stílus" || ok_run=0
             _check "$log" "FUSION-M6: ARCULAT wallpaper=ibolya glass=igen dock=auto file=van desktops=4" "arculat: háttérkép, áttetsző panelek (picom fut), négy asztal" || ok_run=0
-            _check "$log" "FUSION-CORE: python=ok:python cpp=ok:cpp qml=ok session=ok:python" "Fusion Core: mindkét megvalósítás, a QML-modul, D-Bus-aktiválás" || ok_run=0
+            _check "$log" "FUSION-CORE: python=ok:python cpp=ok:cpp qml=ok session=ok:cpp" "Fusion Core: mindkét megvalósítás, a QML-modul, D-Bus-aktiválás" || ok_run=0
             _check "$log" "FUSION-M6: NOTIFY rc=0 last=Fúzió önteszt toasts=[1-9]" "értesítés a D-Buson (org.freedesktop.Notifications) → buborék" || ok_run=0
             _check "$log" "FUSION-FILES: RESULT ok" "Fájlkezelő: másolás, mozgatás, törlés, archívumok, keresés, összehasonlítás" || ok_run=0
             _check "$log" "FUSION-M6: FILES window=1" "Fájlkezelő ablak" || ok_run=0

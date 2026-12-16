@@ -17,7 +17,7 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
 | busz | munkamenet (session) — a felhasználó saját adatai és eszközei; a root-műveletek továbbra is a `fusion-admin` kapun át (D2) |
 | név | `org.fusionos.Core` |
 | indulás | D-Bus-aktiválással (az első kérés elindítja): `/usr/share/dbus-1/services/org.fusionos.Core.service` → systemd felhasználói egység `fusion-core.service` (`Restart=on-failure`) → `/usr/lib/fusion/desktop/core/fusiond` |
-| megvalósítás | `~/.config/fusion/core-impl` = `python` (alap) vagy `cpp`; `fusion core use python|cpp` |
+| megvalósítás | `~/.config/fusion/core-impl` = `cpp` (alap, 0.0.94) vagy `python`; `fusion core use python|cpp` |
 | `/org/fusionos/Core` | `org.fusionos.Core` — a szolgáltatás maga |
 | `/org/fusionos/Core/Power` | `org.fusionos.Core.Power` — energiaellátás |
 | `/org/fusionos/Core/Hardware` | `org.fusionos.Core.Hardware` — hardver, hőmérők |
@@ -28,8 +28,10 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
    `org.freedesktop.DBus.Properties.PropertiesChanged` közli, **csak a ténylegesen változott** tulajdonságokkal.
    A kliens nem kérdez le időzítővel: egyszer `GetAll`, utána a jelzésekből frissít.
 2. **Adatforrás.** Ahol a kernel jelez, az a forrás (Power: uevent, netlink `NETLINK_KOBJECT_UEVENT`, a
-   `power_supply` alrendszer). Ahol nincs jelzés (hőmérők), a szolgáltatás mér ritkán (5 mp), és csak érdemi
-   változásnál (≥ 1 °C) jelez. A becsült idő miatt a Power 60 mp-enként is újraolvas.
+   `power_supply` alrendszer). Ahol nincs jelzés (hőmérők), a szolgáltatás mér ritkán — 5 mp-enként csak a fő
+   hőmérőket (`CpuTemp`: a processzor-csomag, `GpuTemp`), 30 mp-enként mindet (`Temperatures`; 0.0.94: minden
+   sysfs-olvasás ébreszt) —, és csak érdemi változásnál (≥ 1 °C) jelez. A becsült idő miatt a Power 60 mp-enként is
+   újraolvas.
 3. **Hiányzó adat** nem hiba: számnál `-1`, szövegnél `""`, állapotnál `"none"` (pl. akkumulátor nélküli gép).
 4. **Hibanevek:** `org.fusionos.Core.Error.NotSupported` (ismeretlen metódus), `org.fusionos.Core.Error.Failed`
    (a művelet nem sikerült; a szöveg magyarul mondja, miért). A szabványos D-Bus-hibák (UnknownInterface,
@@ -68,10 +70,17 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
 |---|---|---|
 | `CpuTemp` | `i` | a processzor legmagasabb hőmérséklete, °C, `-1`: nincs mérő |
 | `GpuTemp` | `i` | a grafikus kártya hőmérséklete, °C, `-1`: nincs mérő |
-| `Temperatures` | `a(ssd)` | minden hőmérő: (chip, címke, °C) |
+| `Temperatures` | `a(ssd)` | minden hőmérő: (chip, címke, °C) — 30 mp-enként frissül |
 | `Inventory() → s` | metódus | a gép leírása JSON-ban (= `fusion hwinfo --json`) |
 
-## A tervezett modulok (az audit 4. pontja — **István jóváhagyására vár**)
+## Döntések (István, 2026-12-16, a ZBook-mérés után)
+
+- **A Core nyelve: C++.** A fusiond C++-változata az alap; a Python-változat megmarad tartaléknak és a szerződés
+  összevetéséhez (`fusion core use python`). Mérés (ZBook, 60 mp): indulás 35 / 244 ms, PSS 4,5 / 14,7 MB,
+  processzoridő 30 / 50 ms/perc, Refresh 0,8 / 2,0 ms (C++ / Python).
+- **A modulok sorrendje jóváhagyva:** Power, Hardware (kész) → Network → Devices → Storage → Graphics → Process.
+
+## A modulok
 
 | modul | mit cserél le | forrás (esemény) | állapot |
 |---|---|---|---|

@@ -1,14 +1,16 @@
 #!/bin/sh
 # fusiond — a Fusion Core munkamenet-szolgáltatás indítója (0.0.93). A D-Bus-aktiválás (org.fusionos.Core) és a
 # systemd felhasználói egység (fusion-core.service) ezt futtatja. Melyik megvalósítás: ~/.config/fusion/core-impl
-# („python” — alap, vagy „cpp”); választás: fusion core use python|cpp. Ha a C++-változat hiányzik, a Python fut.
+# („cpp” — alap 0.0.94 óta, vagy „python”); választás: fusion core use python|cpp. Ha a C++-változat hiányzik, a
+# Python fut.
 HERE=$(dirname "$(readlink -f "$0")")
 # D-Bus-aktiváláskor a busz címe a DBUS_STARTER_ADDRESS-ben jöhet
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${DBUS_STARTER_ADDRESS:-}" ]; then
     export DBUS_SESSION_BUS_ADDRESS="$DBUS_STARTER_ADDRESS"
 fi
 impl=$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/fusion/core-impl" 2>/dev/null | tr -cd 'a-z')
-if [ "$impl" = cpp ] && [ -x "$HERE/fusiond-cpp" ]; then
+# 0.0.94: István döntése (a ZBook-mérés után): a Core nyelve C++ — ez az alap; a Python-változat tartalék / összevetés
+if [ "$impl" != python ] && [ -x "$HERE/fusiond-cpp" ]; then
     exec "$HERE/fusiond-cpp"
 fi
 exec python3 -s "$HERE/fusiond.py"

@@ -8,7 +8,8 @@ Qt nélkül (GLib / Gio, a képben a python3-gi): a szolgáltatás kicsi maradjo
 Események lekérdezés helyett:
   - Power: a kernel uevent-jelzései (netlink, NETLINK_KOBJECT_UEVENT) — a töltő be- / kihúzása, a töltöttség
     változása; mellé 60 mp-enként újraolvasás (a becsült idő miatt, és mert nem minden akku küld jelzést).
-  - Hardware: a hőmérőkhöz nincs jelzés — 5 mp-enként olvas, és csak akkor jelez, ha 1 °C-ot változott.
+  - Hardware: a hőmérőkhöz nincs jelzés — 5 mp-enként a fő hőmérők (processzor-csomag, GPU), 30 mp-enként mind;
+    csak akkor jelez, ha 1 °C-ot változott (0.0.94).
 
     fusiond.py              futtatás (a munkamenet indítja: fusiond)
     fusiond.py --selftest   saját buszon: indul, válaszol, a tulajdonságok olvashatók
@@ -36,7 +37,8 @@ BUS_NAME = "org.fusionos.Core"
 BASE = "/org/fusionos/Core"
 API_VERSION = 1
 POWER_POLL_S = 60
-TEMP_POLL_S = 5
+TEMP_POLL_S = 5            # a fő hőmérők (processzor-csomag, GPU)
+TEMP_FULL_S = 30           # az összes hőmérő (Temperatures) — 0.0.94: ritkábban, mert minden olvasás ébreszt
 
 
 def _xml():
@@ -72,12 +74,68 @@ def read_power():
             "Health": b["health"] if b["health"] is not None else -1, "Summary": power.summary()}
 
 
-def read_temps():
-    temps = hwinfo._hwmon(SYSFS)
-    cpu = [t["c"] for t in temps if t["chip"] in ("coretemp", "k10temp", "zenpower")]
-    gpu = [t["c"] for t in temps if t["chip"] in ("nouveau", "amdgpu", "radeon", "i915", "xe")]
-    return {"CpuTemp": int(round(max(cpu))) if cpu else -1, "GpuTemp": int(round(max(gpu))) if gpu else -1,
-            "Temperatures": [(t["chip"], t["label"], float(t["c"])) for t in temps]}
+CPU_CHIPS = ("coretemp", "k10temp", "zenpower")
+GPU_CHIPS = ("nouveau", "amdgpu", "radeon", "i915", "xe")
+
+
+class Sensors:
+    """a hőmérők listája egyszer (név, címke — ezek nem változnak), utána csak a *_input fájlok olvasása.
+    0.0.94 (ZBook-mérés: ~4 ébresztés / mp): minden sysfs-olvasás (a coretemp magonként a processzort is) ébreszt,
+    ezért 5 mp-enként csak a fő hőmérők (a processzor-csomag — ha nincs, minden processzor-hőmérő —, és a GPU
+    első hőmérője), a teljes lista 30 mp-enként."""
+
+    def __init__(self):
+        self.all = []                          # [(chip, label, path)]
+        base = os.path.join(SYSFS, "class", "hwmon")
+        try:
+            mons = sorted(os.listdir(base))
+        except OSError:
+            mons = []
+        for m in mons:
+            d = os.path.join(base, m)
+            chip = (hwinfo._read(os.path.join(d, "name")) or m)
+            try:
+                files = sorted(f for f in os.listdir(d) if f.startswith("temp") and f.endswith("_input"))
+            except OSError:
+                continue
+            for f in files:
+                n = f[:-6]
+                self.all.append((chip, hwinfo._read(os.path.join(d, n + "_label")) or n, os.path.join(d, f)))
+        cpu = [x for x in self.all if x[0] in CPU_CHIPS]
+        pkg = [x for x in cpu if x[1].startswith(("Package", "Tdie", "Tctl"))]
+        self.cpu = pkg or cpu
+        self.gpu = [x for x in self.all if x[0] in GPU_CHIPS][:1]
+
+    @staticmethod
+    def _c(path):
+        v = hwinfo._int(hwinfo._read(path), 0)
+        return round(v / 1000, 1) if v > 0 else None
+
+    def key(self):
+        cpu = [c for c in (self._c(x[2]) for x in self.cpu) if c is not None]
+        gpu = [c for c in (self._c(x[2]) for x in self.gpu) if c is not None]
+        return {"CpuTemp": int(round(max(cpu))) if cpu else -1, "GpuTemp": int(round(max(gpu))) if gpu else -1}
+
+    def full(self):
+        out = []
+        for chip, label, path in self.all:
+            c = self._c(path)
+            if c is not None:
+                out.append((chip, label, float(c)))
+        return out
+
+
+SENSORS = None
+
+
+def read_temps(full=True):
+    global SENSORS
+    if SENSORS is None:
+        SENSORS = Sensors()
+    r = SENSORS.key()
+    if full:
+        r["Temperatures"] = SENSORS.full()
+    return r
 
 
 SIG = {"Version": "s", "ApiVersion": "u", "Implementation": "s", "Modules": "as", "HasBattery": "b", "OnAc": "b",
@@ -133,6 +191,10 @@ class Core:
         self._set("org.fusionos.Core.Power", read_power())
         return True
 
+    def update_key_temps(self, *_):
+        self._set("org.fusionos.Core.Hardware", read_temps(full=False))
+        return True
+
     def update_temps(self, *_):
         new = read_temps()
         old = self.props["org.fusionos.Core.Hardware"]
@@ -176,7 +238,8 @@ def run(bus_type=Gio.BusType.SESSION, address=None, ready=None):
     core = Core(conn)
     keep = uevent_socket(core)   # noqa: F841 — a foglalat éljen
     GLib.timeout_add_seconds(POWER_POLL_S, core.update_power)
-    GLib.timeout_add_seconds(TEMP_POLL_S, core.update_temps)
+    GLib.timeout_add_seconds(TEMP_POLL_S, core.update_key_temps)
+    GLib.timeout_add_seconds(TEMP_FULL_S, core.update_temps)
 
     def acquired(*_):
         if ready:
