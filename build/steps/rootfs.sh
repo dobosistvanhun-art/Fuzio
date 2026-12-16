@@ -4,7 +4,10 @@
 
 ROOTFS_IMG_NAME="rootfs.erofs"
 ROOTFS_MIRROR="${FUSION_MIRROR:-http://archive.ubuntu.com/ubuntu}"
-ROOTFS_SECURITY="${FUSION_SECURITY_MIRROR:-http://security.ubuntu.com/ubuntu}"
+# 0.0.97: a biztonsági frissítések is a fő tükörről (az archive.ubuntu.com is hordozza a noble-security-t, ugyanabból
+# a poolból). A security.ubuntu.com egyes szerverei 2026-12-16-án órákig 404-et adtak a python3.12 …0.19 csomagjaira,
+# miközben az index már felsorolta őket — a build (rendszerkép, Core, Wine …) emiatt elakadt. Felülírható.
+ROOTFS_SECURITY="${FUSION_SECURITY_MIRROR:-$ROOTFS_MIRROR}"
 
 rootfs_img() { printf '%s/%s' "$OUT_DIR" "$ROOTFS_IMG_NAME"; }
 

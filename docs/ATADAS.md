@@ -16,6 +16,9 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
   POLLPRI), szerződés + leírás, `fusion.core.volumes()`, a Fájlok „Ez a gép” listája a Core-ból (magától frissül),
   teszt 7/7, önteszt `storage=ok:…`. `docs/W14-core-storage.md`.
 - **Nem próbált:** a valódi udev-jelzések és lemezek a ZBookon, QEMU.
+- A ZBookon a 0.0.97 buildje ugyanazon a 404-en akadt el (a Core chrootja is a security.ubuntu.com-ról töltött; 3 óra
+  múlva is 404). Javítás: `build/steps/rootfs.sh` — a `noble-security` a fő tükörről (`archive.ubuntu.com`), felülírható:
+  `FUSION_SECURITY_MIRROR`. A felhőben a Core-build így lefutott.
 - Következő a sorrendben: Graphics.
 
 ## 2026-12-16 — 0.0.96: Fusion Core — Devices modul (C++), a gép Wi-Fi-gombja
