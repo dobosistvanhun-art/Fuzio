@@ -3,6 +3,9 @@
     fusion api-version                        az API változata (1)
     fusion system [--json]                    verzió, alap, slot, A/B-állapot, Hardware Layer, rajzolási mód
     fusion hardware [--json]                  a kijelzőprofil (Hardware Layer, csak olvas)
+    fusion hwinfo [--json]                    a gép hardvere: processzor, memória, grafika, lemezek, hálózat, hang,
+                                              USB, akku, hőmérők (0.0.90, csak olvas)
+    fusion hwinfo monitor [--json]            pillanatnyi terhelés (1 mp-es mérés): processzor, memória, lemez, hálózat
     fusion devices [list] [--json]            eszközszerepek: állapot, eszköz, rögzítés, ki használja (COM)
     fusion devices assign <szerep> <eszköz>   pl. assign laser ttyUSB0 (a fusion-admin kapun át)
     fusion devices forget <szerep>
@@ -36,7 +39,7 @@ import os
 import shutil
 import sys
 
-from . import (API_VERSION, MEDIA, PREFIX, RUN, bluetooth, camera, devices, hardware, jobs, kv, notify, permissions,
+from . import (API_VERSION, MEDIA, PREFIX, RUN, bluetooth, camera, devices, hardware, hwinfo, jobs, kv, notify, permissions,
                power, printers, programs, schema, trash, ui, users)
 
 
@@ -198,6 +201,41 @@ def main(argv=None):
         if cmd == "hardware":
             d = {k: v for k, v in hardware.display().items() if k != "raw"}
             _out(d, as_json, lambda: hardware.summary())
+            return 0
+        if cmd == "hwinfo":
+            if rest[:1] == ["monitor"]:
+                import time
+                m = hwinfo.Monitor()
+                m.sample()
+                time.sleep(1)
+                s = m.sample()
+                _out(s, as_json, lambda: (
+                    f"processzor: {s['cpu']} % (szálanként: {', '.join(str(c) for c in s['cores'])})"
+                    f"{'  ' + str(s['cpuTemp']) + ' °C' if s['cpuTemp'] else ''}\n"
+                    f"memória: {s['mem']} % ({s['memUsed']} / {s['memTotal']}), csere: {s['swap']} %\n"
+                    f"lemez: olvasás {hwinfo.human(s['diskRead'])}/s, írás {hwinfo.human(s['diskWrite'])}/s\n"
+                    f"hálózat: le {hwinfo.human(s['netRx'])}/s, fel {hwinfo.human(s['netTx'])}/s"))
+                return 0
+            if rest:
+                raise UsageError("használat: fusion hwinfo [monitor] [--json]")
+            i = hwinfo.inventory()
+
+            def text():
+                m, c = i["machine"], i["cpu"]
+                L = [f"gép: {' '.join(x for x in (m['vendor'], m['product']) if x) or '?'} ({m['firmware']})",
+                     f"processzor: {c['model']} — {c['cores']} mag, {c['threads']} szál",
+                     f"memória: {i['memory']['total']}" + (f", zram: {i['memory']['zram']}" if i['memory']['zram'] else "")]
+                L += [f"grafika: {g['vendor']} {g['name']} (meghajtó: {g['driver'] or 'nincs'})" for g in i["gpus"]]
+                L += [f"lemez: {d['name']} {d['model']} {d['size']} {d['kind']} {d['bus']}" for d in i["disks"]]
+                L += [f"hálózat: {n['type']} {n['name']} ({n['driver']}, {n['state']})" for n in i["network"]]
+                L += [f"hang: {x['name']}" for x in i["sound"]] + [f"kodek: {x}" for x in i["codecs"]]
+                if i["battery"]:
+                    b = i["battery"]
+                    L.append(f"akku: {b['percent']} %, {b['status']}" + (f", kapacitás {b['health']} %" if b["health"] else ""))
+                L += [f"hőmérő: {t['chip']} {t['label']} {t['c']} °C" for t in i["sensors"]]
+                L.append(f"kernel: {i['kernel']}")
+                return "\n".join(L)
+            _out(i, as_json, text)
             return 0
         if cmd == "devices":
             sub = rest[0] if rest else "list"

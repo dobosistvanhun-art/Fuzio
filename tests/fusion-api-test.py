@@ -318,5 +318,65 @@ check("check: hálózat tiltva, rendszerművelet nem", not perm.check("jogproba"
 check("check: ismeretlen program semmit", not perm.check("nincsilyen", "device:laser"))
 rcp = fschema.apply_recipe({"exe": "C:\\y.exe", "sandbox": "no", "allow.net": "yes"}, {"sandbox": "yes", "allow.net": "no"})
 check("recept: a felhasználó joga marad (sandbox, allow.net)", rcp["sandbox"] == "yes" and rcp["allow.net"] == "no", rcp)
+# hwinfo (0.0.90): hamis sysfs / procfs (a ZBookhoz hasonló gép)
+from fusion import hwinfo  # noqa: E402
+HS, HP = os.path.join(T, "hw", "sys"), os.path.join(T, "hw", "proc")
+
+
+def wr(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "w").write(text)
+
+
+for k, v in {"sys_vendor": "Hewlett-Packard", "product_name": "HP ZBook 15 G2", "bios_version": "M70 Ver. 01.30"}.items():
+    wr(os.path.join(HS, "class/dmi/id", k), v + "\n")
+g = os.path.join(HS, "bus/pci/devices/0000:01:00.0")
+for k, v in {"class": "0x030000", "vendor": "0x10de", "device": "0x0ff6", "boot_vga": "1"}.items():
+    wr(os.path.join(g, k), v + "\n")
+os.makedirs(os.path.join(HS, "bus/pci/drivers/nouveau"))
+os.symlink(os.path.join(HS, "bus/pci/drivers/nouveau"), os.path.join(g, "driver"))
+wr(os.path.join(g, "hwmon/hwmon3/temp1_input"), "52000\n")
+for k, v in {"size": "500118192", "queue/rotational": "0", "removable": "0", "device/model": "Samsung SSD 850"}.items():
+    wr(os.path.join(HS, "block/sda", k), v + "\n")
+wr(os.path.join(HS, "block/loop0/size"), "100\n")
+for k, v in {"operstate": "up", "speed": "-1"}.items():
+    wr(os.path.join(HS, "class/net/wlan0", k), v + "\n")
+os.makedirs(os.path.join(HS, "class/net/wlan0/wireless")); os.makedirs(os.path.join(HS, "class/net/wlan0/device"))
+os.makedirs(os.path.join(HS, "class/net/lo"))
+for k, v in {"name": "coretemp", "temp1_input": "47000", "temp1_label": "Package id 0"}.items():
+    wr(os.path.join(HS, "class/hwmon/hwmon1", k), v + "\n")
+for k, v in {"type": "Battery", "capacity": "81", "status": "Discharging", "energy_full": "60000000",
+             "energy_full_design": "75000000", "cycle_count": "312"}.items():
+    wr(os.path.join(HS, "class/power_supply/BAT0", k), v + "\n")
+wr(os.path.join(HP, "meminfo"), "MemTotal:       16000000 kB\nMemAvailable:   12000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+wr(os.path.join(HP, "cpuinfo"), "".join(f"processor\t: {i}\nmodel name\t: Intel(R) Core(TM) i7-4810MQ\nphysical id\t: 0\n"
+                                         f"core id\t\t: {i % 4}\nflags\t\t: fpu vmx sse\n\n" for i in range(8)))
+wr(os.path.join(HP, "asound/cards"), " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n                      HDA Intel PCH at 0xf7e30000\n")
+wr(os.path.join(HP, "asound/card0/codec#0"), "Codec: IDT 92HD91BXX\nAddress: 0\n")
+inv = hwinfo.inventory(sysfs=HS, procfs=HP, run_dir=os.path.join(T, "run"))
+check("hwinfo: gép, processzor", inv["machine"]["product"] == "HP ZBook 15 G2" and inv["cpu"]["threads"] == 8
+      and inv["cpu"]["cores"] == 4 and inv["cpu"]["virtualization"] == "VT-x", (inv["machine"], inv["cpu"]))
+check("hwinfo: grafika (meghajtó, hőmérséklet)", len(inv["gpus"]) == 1 and inv["gpus"][0]["driver"] == "nouveau"
+      and inv["gpus"][0]["tempC"] == 52 and inv["gpus"][0]["id"] == "10de:0ff6", inv["gpus"])
+check("hwinfo: lemez (loop nélkül)", [d["name"] for d in inv["disks"]] == ["sda"] and inv["disks"][0]["kind"] == "SSD"
+      and inv["disks"][0]["size"] == "238 GB", inv["disks"])
+check("hwinfo: Wi-Fi, lo nélkül", [(n["name"], n["type"]) for n in inv["network"]] == [("wlan0", "Wi-Fi")], inv["network"])
+check("hwinfo: hang, kodek", inv["sound"] == [{"driver": "HDA-Intel", "name": "HDA Intel PCH"}] and inv["codecs"] == ["IDT 92HD91BXX"],
+      (inv["sound"], inv["codecs"]))
+check("hwinfo: akku (kapacitás a gyárihoz képest)", inv["battery"]["health"] == 80 and inv["battery"]["cycles"] == 312, inv["battery"])
+check("hwinfo: hőmérők", {(t["chip"], t["c"]) for t in inv["sensors"]} >= {("coretemp", 47.0)}, inv["sensors"])
+wr(os.path.join(HP, "stat"), "cpu  100 0 100 800 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0\ncpu1 50 0 50 400 0 0 0 0\nintr 1\n")
+wr(os.path.join(HP, "diskstats"), "   8       0 sda 10 0 1000 0 5 0 2000 0 0 0 0\n   8       1 sda1 10 0 1000 0 5 0 2000 0 0 0 0\n")
+wr(os.path.join(HP, "net/dev"), "h1\nh2\n    lo: 999 0 0 0 0 0 0 0 999 0\n wlan0: 1000 0 0 0 0 0 0 0 500 0\n")
+mon = hwinfo.Monitor(procfs=HP, sysfs=HS)
+mon.sample()
+wr(os.path.join(HP, "stat"), "cpu  200 0 200 900 0 0 0 0\ncpu0 150 0 50 400 0 0 0 0\ncpu1 50 0 150 500 0 0 0 0\nintr 1\n")
+wr(os.path.join(HP, "diskstats"), "   8       0 sda 10 0 3000 0 5 0 2000 0 0 0 0\n   8       1 sda1 10 0 3000 0 5 0 2000 0 0 0 0\n")
+mon._t -= 1.0                      # egy másodperc telt el
+ms = mon.sample()
+check("hwinfo.Monitor: processzor összesen és szálanként", ms["cpu"] == 66.7 and ms["cores"] == [100.0, 50.0], (ms["cpu"], ms["cores"]))
+check("hwinfo.Monitor: lemez (partíció nélkül), memória, hőmérséklet",
+      900000 <= ms["diskRead"] <= 1100000 and ms["mem"] == 25.0 and ms["cpuTemp"] == 47.0 and ms["gpuTemp"] is None,
+      (ms["diskRead"], ms["mem"], ms["cpuTemp"], ms["gpuTemp"]))
 print(f"Eredmény: {ok} sikeres, {fail} hibás")
 sys.exit(1 if fail else 0)

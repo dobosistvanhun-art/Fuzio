@@ -6,6 +6,8 @@
 Két fajta:
   - vonalas ikon (24×24, 1,8 px vonal) a felülethez: <név>.svg
   - programcsempe (színes, lekerekített négyzet, fehér rajzolattal): app-<név>.svg
+    0.0.90 (István látványterve): saját, színes ikonkészlet — erősebben lekerekített csempe függőleges színátmenettel,
+    halvány fényes felső résszel és vékony világos szegéllyel; a fehér rajzolat alatt finom árnyék
 A rajzolatok szándékosan egyszerűek (a GUI-elv: ne legyen csicsás).
 """
 import math
@@ -105,29 +107,56 @@ G["touchpad"] = "M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 
 G["screenshot"] = "M4 8V4h4 M16 4h4v4 M20 16v4h-4 M8 20H4v-4 M12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"
 G["clipboard"] = "M8 4h8v3H8z M8 5.5H5v15h14v-15h-3 M8.5 11h7 M8.5 14h7 M8.5 17h4"
 
-# programcsempék: (rajzolat, háttérszín)
+# a csak programcsempén használt rajzolatok (0.0.90-ig kézzel írt app-*.svg-kből)
+TILE_ONLY = {
+    "ai": "M3 4h18v12H10l-5 4v-4H3z M9 8l-2 2 2 2 M15 8l2 2-2 2",
+    "bluetooth": "M7 7l10 10-5 5V2l5 5L7 17",
+    "camera": "M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z "
+              "M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7",
+    "print": "M7 9V3h10v6 M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2 M7 14h10v7H7z",
+    "user": "M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8 M4 21a8 8 0 0 1 16 0",
+}
+# saját rajzolatú csempék (nem egyszínű vonal): a csempén belüli SVG-elemek, 24×24 koordinátákban
+RAW = {
+    "dos": '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5" fill="none" stroke="#55ffff" stroke-width="0.9"/>'
+           '<path d="M7 10l3 2.5-3 2.5" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" '
+           'stroke-linejoin="round"/><path d="M11.5 15.5h5.5" stroke="#ffff55" stroke-width="1.6" stroke-linecap="round"/>',
+    "vaskrom": '<g transform="translate(1.2 0.6) scale(0.9)" fill="none" stroke="#ffd54a" stroke-width="1.7" '
+               'stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="15.5" r="3.4"/><circle cx="18" '
+               'cy="15.5" r="3.4"/><path d="M6 15.5l3.5-5h5l3.5 5 M9.5 10.5l-1.5-2.5h-2 M14.5 10.5l1-3.5h2.5 '
+               'M10.5 13.5h3.5"/></g>',
+}
+
+# programcsempék: (rajzolat, (világos, sötét) — a színátmenet felülről lefelé)
 APPS = {
-    "terminal": ("terminal", "#30363d"),
-    "laser": ("laser", "#c2410c"),
-    "printer": ("printer", "#15803d"),
-    "files": ("files", "#b7791f"),
-    "settings": ("settings", "#4b5563"),
-    "wifi": ("wifi", "#1d4ed8"),
-    "usb": ("usb", "#0e7490"),
-    "chip": ("chip", "#6d28d9"),
-    "web": ("web", "#0369a1"),
-    "app": ("app", "#374151"),
-    "package": ("package", "#be185d"),
-    "store": ("store", "#0f766e"),
-    "cloud": ("cloud", "#2563eb"),
-    "volume": ("volume", "#7c3aed"),
-    "tasks": ("tasks", "#9a3412"),
-    "disks": ("disks", "#475569"),
-    "report": ("report", "#a16207"),
-    "update": ("update", "#0f766e"),
-    "devterm": ("file-code", "#4338ca"),
-    "screenshot": ("screenshot", "#0e7490"),
-    "clipboard": ("clipboard", "#a16207"),
+    "terminal": ("terminal", ("#4b5563", "#1f2937")),
+    "laser": ("laser", ("#fb923c", "#c2410c")),
+    "printer": ("printer", ("#4ade80", "#15803d")),
+    "files": ("files", ("#fcd34d", "#d97706")),
+    "settings": ("settings", ("#94a3b8", "#475569")),
+    "wifi": ("wifi", ("#60a5fa", "#1d4ed8")),
+    "usb": ("usb", ("#22d3ee", "#0e7490")),
+    "chip": ("chip", ("#a78bfa", "#6d28d9")),
+    "web": ("web", ("#38bdf8", "#0369a1")),
+    "app": ("app", ("#9ca3af", "#4b5563")),
+    "package": ("package", ("#f472b6", "#be185d")),
+    "store": ("store", ("#2dd4bf", "#0f766e")),
+    "cloud": ("cloud", ("#7dd3fc", "#2563eb")),
+    "volume": ("volume", ("#c084fc", "#7e22ce")),
+    "tasks": ("tasks", ("#fb7185", "#be123c")),
+    "disks": ("disks", ("#94a3b8", "#334155")),
+    "report": ("report", ("#fbbf24", "#b45309")),
+    "update": ("update", ("#34d399", "#047857")),
+    "devterm": ("file-code", ("#818cf8", "#4338ca")),
+    "screenshot": ("screenshot", ("#22d3ee", "#0891b2")),
+    "clipboard": ("clipboard", ("#fde047", "#ca8a04")),
+    "ai": ("ai", ("#5eead4", "#0f766e")),
+    "bluetooth": ("bluetooth", ("#60a5fa", "#1e40af")),
+    "camera": ("camera", ("#e879f9", "#a21caf")),
+    "print": ("print", ("#2dd4bf", "#0f766e")),
+    "user": ("user", ("#fbbf24", "#b45309")),
+    "dos": ("dos", ("#3b3bd6", "#000088")),
+    "vaskrom": ("vaskrom", ("#ef4444", "#991b1b")),
 }
 
 
@@ -142,13 +171,29 @@ def fill_svg(d, color):
             f'<path d="{d}" fill="{color}" fill-rule="evenodd"/></svg>\n')
 
 
-def tile_svg(d, bg):
-    # a rajzolat 0,72-es méretben a csempe közepén
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">'
-            f'<rect x="0.5" y="0.5" width="23" height="23" rx="4" fill="{bg}"/>'
-            f'<g transform="translate(3.36 3.36) scale(0.72)">'
-            f'<path d="{d}" fill="none" stroke="#ffffff" stroke-width="2.1" '
-            f'stroke-linecap="round" stroke-linejoin="round"/></g></svg>\n')
+def tile_svg(d, colors, raw=""):
+    """színes csempe (0.0.90): színátmenet, fényes felső rész, világos szegély; a rajzolat 0,68-os méretben középen,
+    alatta finom árnyékkal (a Qt SVG-megjelenítője szűrőt nem ismer, ezért az árnyék a rajzolat eltolt másolata)"""
+    light, dark = colors
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><defs>'
+            f'<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{light}"/>'
+            f'<stop offset="1" stop-color="{dark}"/></linearGradient>'
+            f'<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/>'
+            f'<stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>'
+            f'<rect x="1" y="1" width="22" height="22" rx="5.5" fill="url(#bg)"/>'
+            f'<path d="M6.5 1.4h11a5.1 5.1 0 0 1 5.1 5.1v3.4c-3 1.4-6.8 2.1-10.6 2.1s-7.6-0.7-10.6-2.1V6.5a5.1 5.1 0 0 1 '
+            f'5.1-5.1z" fill="url(#gl)"/>'
+            f'<rect x="1.25" y="1.25" width="21.5" height="21.5" rx="5.25" fill="none" stroke="#ffffff" '
+            f'stroke-opacity="0.22" stroke-width="0.5"/>')
+    if raw:
+        body = raw
+    else:
+        t = 'transform="translate({x} {y}) scale(0.68)"'
+        line = (f'<path d="{d}" fill="none" stroke="{{c}}" stroke-opacity="{{o}}" stroke-width="2.3" '
+                f'stroke-linecap="round" stroke-linejoin="round"/>')
+        body = (f'<g {t.format(x=3.84, y=4.44)}>' + line.format(c="#000000", o="0.28") + '</g>'
+                f'<g {t.format(x=3.84, y=3.84)}>' + line.format(c="#ffffff", o="1") + '</g>')
+    return head + body + '</svg>\n'
 
 
 def main():
@@ -159,8 +204,12 @@ def main():
         open(os.path.join(out, f"{name}.svg"), "w").write(stroke_svg(d)); n += 1
     for name, (d, c) in F.items():
         open(os.path.join(out, f"{name}.svg"), "w").write(fill_svg(d, c)); n += 1
-    for name, (g, bg) in APPS.items():
-        open(os.path.join(out, f"app-{name}.svg"), "w").write(tile_svg(G[g], bg)); n += 1
+    for name, (g, colors) in APPS.items():
+        if g in RAW:
+            svg = tile_svg("", colors, RAW[g])
+        else:
+            svg = tile_svg(G.get(g) or TILE_ONLY[g], colors)
+        open(os.path.join(out, f"app-{name}.svg"), "w").write(svg); n += 1
     print(f"{n} ikon: {os.path.realpath(out)}")
 
 

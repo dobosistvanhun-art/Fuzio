@@ -1,5 +1,6 @@
 // Fúzió — programtár (0.0.87, COSMIC-szerű; Super+A): az összes program rácsban, csoportonként
 // 0.0.88 (István látványterve): balra oldalsáv a csoportokkal, a programok színes, lekerekített négyzetes alapon
+// (0.0.90: a saját ikonok maguk a csempék)
 // Gépelés: szűrés · nyilak: választás · Enter: indítás · PgUp/PgDn: csoport · Esc: bezárás
 // Jobb gomb egy programon: rögzítés a dokkra / levétel, melyik csoportban legyen.
 import QtQuick
@@ -121,8 +122,13 @@ Rectangle {
             width: grid.cellWidth - 8; height: grid.cellHeight - 8; radius: Theme.radius + 4
             color: index === lib.cur ? Theme.selected : (gma.containsMouse ? Theme.hover : "transparent")
             border.color: index === lib.cur ? Theme.accent : "transparent"
+            // a Fúzió saját ikonjai (0.0.90) maguk is színes csempék; a külső programok (Flatpak, Windows) ikonja
+            // a programból számolt színű csempére kerül, hogy a rács egységes legyen
+            FIcon { visible: !modelData.iconFile; anchors.horizontalCenter: parent.horizontalCenter; y: 8; size: 64
+                    name: "app-" + modelData.icon; opacity: modelData.installed ? 1 : 0.5 }
             Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 60; height: 60; radius: 16
+                visible: !!modelData.iconFile
+                anchors.horizontalCenter: parent.horizontalCenter; y: 10; width: 60; height: 60; radius: 15
                 opacity: modelData.installed ? 1 : 0.5
                 gradient: Gradient {
                     GradientStop { position: 0; color: Qt.lighter(lib.tint(modelData.id), 1.25) }

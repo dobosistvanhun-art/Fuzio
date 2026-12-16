@@ -2,6 +2,7 @@
 """Fúzió — Feladatkezelő (Ctrl+Alt+Del)
 
     fusion-tasks              az ablak (ha már fut: előre hozza)
+    fusion-tasks --teljesitmeny   a Teljesítmény fül (0.0.90: rendszerfigyelő grafikonokkal)
     fusion-tasks --selftest   önteszt: egy válaszoló és egy „lefagyott” próbaablak felismerése, bezárása
 """
 import json
@@ -23,11 +24,18 @@ TESTWIN = os.path.join(HERE, "fusion-tasks-testwin")
 
 class Backend(QObject):
     changed = pyqtSignal()
+    perfChanged = pyqtSignal()
     message = pyqtSignal(str, bool)     # szöveg, hiba-e
 
     def __init__(self):
         super().__init__()
         self._programs, self._processes, self._summary = [], [], {}
+        # Teljesítmény (0.0.90): másodpercenkénti mérés, az utolsó 60 másodperc (fusion.hwinfo.Monitor)
+        from fusion import hwinfo
+        self._mon = hwinfo.Monitor()
+        self._mon.sample()
+        self._hist = {k: [] for k in ("cpu", "mem", "swap", "diskRead", "diskWrite", "netRx", "netTx", "cpuTemp", "gpuTemp")}
+        self._perf = {}
         self._q = queue.Queue()
         self._busy = ""
         threading.Thread(target=self._loop, daemon=True).start()
@@ -50,6 +58,8 @@ class Backend(QObject):
                     self.message.emit(f"hiba: {e}", True)
                 self._busy = ""
                 last = 0
+            if time.monotonic() - self._perf.get("_t", 0) >= 1.0:
+                self._sample_perf()
             if time.monotonic() - last >= 2.0:
                 try:
                     self._programs = t.refresh(ping=True)
@@ -59,6 +69,22 @@ class Backend(QObject):
                     self.message.emit(f"frissítési hiba: {e}", True)
                 last = time.monotonic()
                 self.changed.emit()
+
+    def _sample_perf(self):
+        try:
+            s = self._mon.sample()
+        except Exception as e:          # a mérés hibája ne állítsa le a Feladatkezelőt
+            self.message.emit(f"mérési hiba: {e}", True)
+            self._perf["_t"] = time.monotonic()
+            return
+        for k, h in self._hist.items():
+            h.append(s.get(k) or 0)
+            del h[:-60]
+        p = dict(s)
+        p["hist"] = {k: list(v) for k, v in self._hist.items()}
+        p["_t"] = time.monotonic()
+        self._perf = p
+        self.perfChanged.emit()
 
     def _group(self, key):
         return next((g for g in self._programs if g["key"] == key), None)
@@ -93,6 +119,10 @@ class Backend(QObject):
     @pyqtProperty("QVariant", notify=changed)
     def summary(self):
         return self._summary
+
+    @pyqtProperty("QVariant", notify=perfChanged)
+    def perf(self):
+        return self._perf
 
     @pyqtProperty(str, notify=changed)
     def busy(self):
@@ -161,6 +191,14 @@ def selftest():
     finally:
         cleanup()
     check("PROCESSES", len(t.processes()) > 0 and t.summary()["memTotal"] > 0)
+    # Teljesítmény (0.0.90): két mérés — processzor magonként, memória, forgalom
+    from fusion import hwinfo
+    m = hwinfo.Monitor()
+    m.sample()
+    time.sleep(1)
+    s = m.sample()
+    check("PERF", len(s["cores"]) == (os.cpu_count() or 1) and 0 < s["mem"] < 100 and s["memTotal"],
+          f"magok={len(s['cores'])} cpu={s['cpu']} mem={s['mem']}")
     signal.alarm(0)
     faulthandler.cancel_dump_traceback_later()
     print(f"FUSION-TASKS: RESULT {'ok' if ok else 'HIBA'}", flush=True)
@@ -175,7 +213,7 @@ def main():
     sock = QLocalSocket()
     sock.connectToServer(name)
     if sock.waitForConnected(300):          # már fut: előre hozzuk
-        sock.write(b'{"raise": true}\n')
+        sock.write(b'{"raise": true, "tab": 2}\n' if "--teljesitmeny" in sys.argv else b'{"raise": true}\n')
         sock.waitForBytesWritten(500)
         return 0
     app, engine = ui.create_app("fusion-tasks", "Feladatkezelő", "tasks")
@@ -187,9 +225,13 @@ def main():
     def on_conn():
         c = server.nextPendingConnection()
         if c is not None:
-            c.readyRead.connect(lambda: be.message.emit("__raise__", False))
+            def got(c=c):
+                data = bytes(c.readAll()).decode("utf-8", "replace")
+                be.message.emit("__raise__" + ("2" if '"tab": 2' in data else ""), False)
+            c.readyRead.connect(got)
     server.newConnection.connect(on_conn)
     engine.rootContext().setContextProperty("tasks", be)
+    engine.rootContext().setContextProperty("startTab", 2 if "--teljesitmeny" in sys.argv else 0)
     ui.load(engine, os.path.join(HERE, "qml", "Tasks.qml"))
     app._keep = [server, be]
     return app.exec()

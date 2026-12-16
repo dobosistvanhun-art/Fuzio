@@ -9,6 +9,18 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-16 — 0.0.90: saját színes ikonkészlet, rendszerfigyelő, Hardver-oldal
+- A 0.0.88-ban vállalt sorrend két lépése egyben (István: „mehet minden végig, csak a nagyobb munkák után tesztelünk”).
+- Ikonok: `tools/make-icons.py` új csempe (színátmenet, fény, szegély, árnyék), mind a 28 `app-*.svg`; a programtár a
+  saját ikont csempe nélkül mutatja.
+- `fusion.hwinfo` (új: `inventory()`, `Monitor`), `fusion hwinfo [monitor] [--json]`; Feladatkezelő → Teljesítmény
+  (`fusion-tasks --teljesitmeny`, Ctrl+Tab), Beállítások → Hardver (`HardwarePage.qml`, `hardwareRefresh`);
+  keresőbejegyzések; API-leírás.
+- Próba (felhőben): ikon-mintalap, Teljesítmény terhelés alatt, Hardver-oldal, `--selftest` (Feladatkezelő PERF ok,
+  Beállítások QML/SLOTS ok), API 88/88, hwprobe 44/44. **Nem próbált:** a ZBook valódi adatai, QEMU.
+- **A 0.0.89 és a 0.0.90 együtt tesztelendő a ZBookon** (még nem futott build).
+- Ellenőrzés: `docs/W10-ikonok-hardver.md`.
+
 ## 2026-12-16 — 0.0.89: kernel 7.0, Wine 12.0-rc2, a dokk automatikusan elbújik
 - ZBook 0.0.88: a frissítés rendben (István); panasz: a dokk teljes képernyőnél is helyet foglal → javítva.
 - **István döntései:** kernelcsere most (7.0.0-44 HWE), **a 470-es NVIDIA-driver nélkül** (csak Nouveau); Wine 12 RC

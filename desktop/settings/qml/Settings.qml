@@ -30,7 +30,8 @@ FWindow {
         { id: "backup", title: "Mentés", icon: "archive-in", qml: "BackupPage.qml" },
         { id: "boot", title: "Indítás", icon: "power", qml: "BootPage.qml" },
         { id: "report", title: "Hibajelentés", icon: "report", qml: "ReportPage.qml" },
-        { id: "system", title: "Rendszer", icon: "chip", qml: "SystemPage.qml" }
+        { id: "hardware", title: "Hardver", icon: "chip", qml: "HardwarePage.qml" },
+        { id: "system", title: "Rendszer", icon: "info", qml: "SystemPage.qml" }
     ]
     Connections {
         target: settings

@@ -190,6 +190,14 @@ class SystemMixin:
     def systemRefresh(self):
         self._async("system", system)
 
+    # --- Hardver (0.0.90): a gép részletes leírása és a hőmérők — fusion.hwinfo ---
+    @pyqtSlot()
+    def hardwareRefresh(self):
+        def f():
+            from fusion import hwinfo
+            return hwinfo.inventory()
+        self._async("hardware", f)
+
     @pyqtSlot(int, result=str)
     def trashSetAuto(self, days):
         try:

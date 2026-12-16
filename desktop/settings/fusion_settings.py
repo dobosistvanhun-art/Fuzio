@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath
 import fusion_ui as ui  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-PAGES = ["wifi", "bluetooth", "display", "devices", "printers", "printer", "drive", "sound", "programs", "store", "desktop", "users", "update", "backup", "boot", "report", "system"]
+PAGES = ["wifi", "bluetooth", "display", "devices", "printers", "printer", "drive", "sound", "programs", "store", "desktop", "users", "update", "backup", "boot", "report", "hardware", "system"]
 
 
 def selftest():

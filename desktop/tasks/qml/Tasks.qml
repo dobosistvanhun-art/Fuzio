@@ -1,4 +1,5 @@
-// Fúzió — Feladatkezelő (Ctrl+Alt+Del): futó programok, „nem válaszol”, bezárás; folyamatok
+// Fúzió — Feladatkezelő (Ctrl+Alt+Del): futó programok, „nem válaszol”, bezárás; folyamatok;
+// 0.0.90: Teljesítmény — rendszerfigyelő grafikonokkal (processzor, memória, lemez, hálózat, hőmérséklet; utolsó 60 mp)
 import QtQuick
 import QtQuick.Controls
 import FusionUI
@@ -9,7 +10,63 @@ FWindow {
     minimumWidth: 640; minimumHeight: 420
     visible: true
     title: "Feladatkezelő"
-    property int tab: 0                    // 0: Programok, 1: Folyamatok
+    property int tab: startTab             // 0: Programok, 1: Folyamatok, 2: Teljesítmény
+    readonly property var pf: tasks.perf || ({})
+    readonly property var hist: pf.hist || ({})
+    function rate(b) {
+        if (b >= 1048576) return (b / 1048576).toFixed(1).replace(".", ",") + " MB/s"
+        if (b >= 1024) return Math.round(b / 1024) + " kB/s"
+        return b + " B/s"
+    }
+    // vonalas grafikon az utolsó 60 mérésből (egy vagy két sor; a második szaggatás nélkül, halványabban)
+    component Graph: Canvas {
+        id: gr
+        property var a: []
+        property var b: []
+        property real maxv: 100            // 0: önálló skála (a legnagyobb értékhez)
+        property color ca: Theme.accent
+        property color cb: Theme.ok
+        onAChanged: requestPaint()
+        onBChanged: requestPaint()
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.reset()
+            var w = width, h = height
+            ctx.strokeStyle = Qt.rgba(1, 1, 1, 0.07); ctx.lineWidth = 1
+            for (var g = 1; g < 4; g++) { ctx.beginPath(); ctx.moveTo(0, Math.round(h * g / 4) + 0.5); ctx.lineTo(w, Math.round(h * g / 4) + 0.5); ctx.stroke() }
+            var m = gr.maxv > 0 ? gr.maxv : Math.max(1, Math.max.apply(null, (gr.a || []).concat(gr.b || [0]))) * 1.15
+            function line(d, col, fill) {
+                if (!d || d.length < 2) return
+                var step = w / 59, x0 = w - (d.length - 1) * step
+                ctx.beginPath()
+                for (var i = 0; i < d.length; i++) {
+                    var x = x0 + i * step, y = h - Math.min(1, d[i] / m) * (h - 2) - 1
+                    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
+                }
+                ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke()
+                if (fill) {
+                    ctx.lineTo(w, h); ctx.lineTo(x0, h); ctx.closePath()
+                    ctx.fillStyle = Qt.rgba(col.r, col.g, col.b, 0.18); ctx.fill()
+                }
+            }
+            line(gr.a, gr.ca, true)
+            line(gr.b, gr.cb, false)
+        }
+    }
+    component PerfCard: Rectangle {
+        id: pc
+        property string title: ""
+        property string value: ""
+        property string sub: ""
+        default property alias content: body.data
+        radius: Theme.radius + 2; color: Theme.panel; border.color: Theme.border
+        Text { x: 12; y: 8; text: pc.title; color: Theme.dim; font.family: Theme.font; font.pixelSize: 11; font.bold: true }
+        Text { anchors.right: parent.right; anchors.rightMargin: 12; y: 6; text: pc.value; color: Theme.text
+               font.family: Theme.font; font.pixelSize: 15; font.bold: true }
+        Text { x: 12; y: 26; width: parent.width - 24; text: pc.sub; color: Theme.dim; elide: Text.ElideRight
+               font.family: Theme.font; font.pixelSize: 11 }
+        Item { id: body; x: 10; y: 46; width: parent.width - 20; height: parent.height - 56 }
+    }
     property string selKey: ""
     property int selPid: 0
     property string msg: ""
@@ -21,11 +78,12 @@ FWindow {
 
     Component.onCompleted: { raise(); requestActivate() }
     Shortcut { sequence: "Esc"; onActivated: confirmDlg.visible ? confirmDlg.close() : win.close() }
-    Shortcut { sequence: "Ctrl+Tab"; onActivated: win.tab = 1 - win.tab }
+    Shortcut { sequence: "Ctrl+Tab"; onActivated: win.tab = (win.tab + 1) % 3 }
     Connections {
         target: tasks
         function onMessage(text, isErr) {
-            if (text === "__raise__") { win.show(); win.raise(); win.requestActivate(); return }
+            if (text.indexOf("__raise__") === 0) { if (text === "__raise__2") win.tab = 2
+                                                   win.show(); win.raise(); win.requestActivate(); return }
             win.msg = text; win.msgErr = isErr; msgTimer.restart()
         }
     }
@@ -58,7 +116,7 @@ FWindow {
         Row {
             x: 12; height: 40; spacing: 4
             Repeater {
-                model: ["Programok", "Folyamatok"]
+                model: ["Programok", "Folyamatok", "Teljesítmény"]
                 Rectangle {
                     width: 130; height: 32; y: 6; radius: 3
                     color: win.tab === index ? Theme.selected : (tma.containsMouse ? Theme.panel : "transparent")
@@ -155,13 +213,70 @@ FWindow {
                 }
             }
         }
+        // --- teljesítmény (0.0.90) ---
+        Item {
+            visible: win.tab === 2
+            width: parent.width - 24; x: 12; height: win.height - 54 - 40 - 64
+            Grid {
+                id: pg
+                anchors.fill: parent
+                columns: 3; spacing: 10
+                readonly property real cw: (width - 2 * spacing) / 3
+                readonly property real ch: (height - spacing) / 2
+                PerfCard {
+                    width: pg.cw; height: pg.ch; title: "PROCESSZOR"; value: Math.round(win.pf.cpu || 0) + " %"
+                    sub: (win.pf.cores || []).length + " szál" + (win.pf.cpuTemp ? "  ·  " + win.pf.cpuTemp + " °C" : "")
+                    Graph { anchors.fill: parent; a: win.hist.cpu || [] }
+                }
+                PerfCard {
+                    width: pg.cw; height: pg.ch; title: "MEMÓRIA"; value: Math.round(win.pf.mem || 0) + " %"
+                    sub: (win.pf.memUsed || "") + " / " + (win.pf.memTotal || "")
+                         + (win.pf.swapTotal && win.pf.swapTotal !== "0 B" ? "  ·  csere: " + win.pf.swapUsed : "")
+                    Graph { anchors.fill: parent; a: win.hist.mem || []; b: win.hist.swap || []; ca: "#a78bfa"; cb: Theme.warn }
+                }
+                PerfCard {
+                    width: pg.cw; height: pg.ch; title: "HŐMÉRSÉKLET"
+                    value: win.pf.cpuTemp ? win.pf.cpuTemp + " °C" : "—"
+                    sub: "processzor" + (win.pf.gpuTemp ? "  ·  grafika: " + win.pf.gpuTemp + " °C" : "")
+                    Graph { anchors.fill: parent; a: win.hist.cpuTemp || []; b: win.hist.gpuTemp || []; ca: Theme.warn; cb: Theme.ok }
+                }
+                PerfCard {
+                    width: pg.cw; height: pg.ch; title: "LEMEZ"; value: win.rate((win.pf.diskRead || 0) + (win.pf.diskWrite || 0))
+                    sub: "olvasás " + win.rate(win.pf.diskRead || 0) + "  ·  írás " + win.rate(win.pf.diskWrite || 0)
+                    Graph { anchors.fill: parent; maxv: 0; a: win.hist.diskRead || []; b: win.hist.diskWrite || []; ca: "#38bdf8"; cb: "#f472b6" }
+                }
+                PerfCard {
+                    width: pg.cw; height: pg.ch; title: "HÁLÓZAT"; value: win.rate((win.pf.netRx || 0) + (win.pf.netTx || 0))
+                    sub: "le " + win.rate(win.pf.netRx || 0) + "  ·  fel " + win.rate(win.pf.netTx || 0)
+                    Graph { anchors.fill: parent; maxv: 0; a: win.hist.netRx || []; b: win.hist.netTx || []; ca: "#34d399"; cb: "#fbbf24" }
+                }
+                PerfCard {
+                    width: pg.cw; height: pg.ch; title: "PROCESSZORSZÁLAK"; value: ""
+                    sub: "a pillanatnyi terhelés szálanként"
+                    Row {
+                        anchors.fill: parent; spacing: 4
+                        Repeater {
+                            model: win.pf.cores || []
+                            Rectangle {
+                                width: Math.max(6, (parent.width - 4 * ((win.pf.cores || []).length - 1)) / Math.max(1, (win.pf.cores || []).length))
+                                height: parent.height; radius: 3; color: Qt.rgba(1, 1, 1, 0.06)
+                                Rectangle { anchors.bottom: parent.bottom; width: parent.width; radius: 3
+                                            height: parent.height * Math.min(100, modelData) / 100
+                                            color: modelData > 90 ? Theme.danger : (modelData > 70 ? Theme.warn : Theme.accent) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         // --- gombok ---
         Item {
             width: parent.width; height: 64
             Text { x: 14; anchors.verticalCenter: parent.verticalCenter; width: parent.width - btns.width - 40
                    text: win.msg || (tasks.busy ? "folyamatban…" : (win.tab === 0
                          ? "Bezárás: mint az ablak X gombja. Kényszerített: azonnal leállítja (a nem mentett munka elvész)."
-                         : "Csak a saját folyamatai állíthatók le; a rendszer folyamatai nem."))
+                         : win.tab === 1 ? "Csak a saját folyamatai állíthatók le; a rendszer folyamatai nem."
+                         : "Az utolsó 60 másodperc, másodpercenként mérve. A gép részletes leírása: Beállítások → Hardver."))
                    color: win.msg ? (win.msgErr ? Theme.danger : Theme.mark) : Theme.dim; wrapMode: Text.Wrap
                    font.family: Theme.font; font.pixelSize: 11 }
             Row {

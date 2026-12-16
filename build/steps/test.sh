@@ -319,6 +319,7 @@ step_test() {
             _check "$log" "FUSION-SETTINGS: PROGRAMS lightburn=nincs installers=" "Programkezelő: az ismert, nem telepített program (recept)" || ok_run=0
             _check "$log" "FUSION-SETTINGS: UPDATE version=$FUSION_VERSION slot=A entries=A:ok\* files=0 error=- stamp=ok" "Beállítások → Rendszerfrissítés: állapot (sudo fusion-admin update-status)" || ok_run=0
             _check "$log" "FUSION-TASKS: RESULT ok" "Feladatkezelő: lefagyott ablak felismerése és bezárása" || ok_run=0
+            _check "$log" "FUSION-TASKS: PERF ok" "Feladatkezelő → Teljesítmény: processzor szálanként, memória (fusion.hwinfo)" || ok_run=0
             _check "$log" "FUSION-DISKS: GUARD ok" "Lemezkezelő: a Fúzió saját lemeze nem módosítható" || ok_run=0
             _check "$log" "FUSION-DISKS: RESULT ok" "Lemezkezelő: lemezlista (sudo), felület" || ok_run=0
             _check "$log" "FUSION-SETTINGS: REPORT dir=/home/fusion/Letöltések" "Beállítások → Hibajelentés" || ok_run=0

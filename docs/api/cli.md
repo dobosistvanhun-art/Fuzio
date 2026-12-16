@@ -17,6 +17,8 @@ fusion <terület> <művelet> [--json]        fusion help
 | `fusion api-version` | objektum | `api` (szám) |
 | `fusion system` | objektum | `api`, `version`, `milestone`, `image`, `base`, `kernel`, `slot` (A/B), `bootDisk`, `bootState`, `display` (mint a `hardware`), `render` (`gpu` / `software`) |
 | `fusion hardware` | objektum | `profile`, `profileName`, `status` (`ok`, `manual`, `warning`, `fallback`, `none`), `driverState`, `adapter`, `adapterId`, `adapterCount`, `message` |
+| `fusion hwinfo` | objektum | (0.0.90) `machine` (`vendor`, `product`, `version`, `board`, `bios`, `firmware`), `cpu` (`model`, `cores`, `threads`, `minMHz`, `maxMHz`, `governor`, `virtualization`), `memory` (`total`, `totalBytes`, `swap`, `zram`), `gpus` [`slot`, `id`, `vendor`, `name`, `driver`, `bootVga`, `vram`, `tempC`], `display` (mint a `hardware`), `disks` [`name`, `model`, `size`, `bytes`, `kind` SSD/HDD, `bus`, `removable`], `network` [`name`, `type`, `driver`, `state`, `speed`], `sound` [`driver`, `name`], `codecs`, `usb` [`id`, `name`, `vendor`, `speed`], `battery` (`percent`, `status`, `health`, `cycles`, …) vagy null, `sensors` [`chip`, `label`, `c`], `kernel` |
+| `fusion hwinfo monitor` | objektum | 1 mp-es mérés: `cpu` (%), `cores` [%], `mem`, `memUsed`, `memTotal`, `swap`, `swapUsed`, `swapTotal`, `diskRead`, `diskWrite`, `netRx`, `netTx` (bájt/s), `cpuTemp`, `gpuTemp` (°C vagy null), `temps` |
 | `fusion devices [list]` | lista | `role`, `name`, `present` (bool), `dev` (pl. `ttyUSB0`), `key` (rögzített azonosító), `com` (javasolt COM), `match`, `identify`, `programs` [{`id`, `name`, `com`}] |
 | `fusion devices assign <szerep> <eszköz>` | objektum | `ok`, `message` |
 | `fusion devices forget <szerep>` | objektum | `ok`, `message` |
