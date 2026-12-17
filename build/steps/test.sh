@@ -257,6 +257,9 @@ step_test() {
         # 0.0.100: a Graphics modul hamis /sys/class/drm-mel és display.env-vel
         python3 "$FUSION_ROOT/tests/fusion-core-graphics-test.py" --cpp "$coretmp/fusiond-cpp" >> "$out.unit.log" 2>&1 \
             || { cat "$out.unit.log"; die "fusion-core-graphics-test sikertelen"; }
+        # 0.0.101: a Process modul hamis /proc-kal
+        python3 "$FUSION_ROOT/tests/fusion-core-process-test.py" --cpp "$coretmp/fusiond-cpp" >> "$out.unit.log" 2>&1 \
+            || { cat "$out.unit.log"; die "fusion-core-process-test sikertelen"; }
     fi
     [ -n "$coretmp" ] && rm -rf "$coretmp"
     grep '^Eredmény' "$out.unit.log" | sed 's/^/    /'
@@ -328,7 +331,7 @@ step_test() {
             _check "$log" "FUSION-M6: COSMIC library=1/library overview=1/overview keys=2 dock=[1-9]" "programtár (Super+A), áttekintő (Super+W), dokk" || ok_run=0
             _check "$log" "FUSION-M6: STYLE picom=fut mode=xrender include=van" "megjelenés: kompozitor (picom, a VM-profilban XRender), JWM-stílus" || ok_run=0
             _check "$log" "FUSION-M6: ARCULAT wallpaper=ibolya glass=igen dock=auto file=van desktops=4" "arculat: háttérkép, áttetsző panelek (picom fut), négy asztal" || ok_run=0
-            _check "$log" "FUSION-CORE: python=ok:python cpp=ok:cpp qml=ok session=ok:cpp network=ok:[a-z]* devices=ok:[1-9][0-9]* storage=ok:[1-9][0-9]* graphics=ok:[0-9]*" "Fusion Core: mindkét megvalósítás, a QML-modul, D-Bus-aktiválás, a Network, a Devices, a Storage és a Graphics modul" || ok_run=0
+            _check "$log" "FUSION-CORE: python=ok:python cpp=ok:cpp qml=ok session=ok:cpp network=ok:[a-z]* devices=ok:[1-9][0-9]* storage=ok:[1-9][0-9]* graphics=ok:[0-9]* process=ok:[1-9][0-9]*" "Fusion Core: mindkét megvalósítás, a QML-modul, D-Bus-aktiválás, és a Network, Devices, Storage, Graphics, Process modul" || ok_run=0
             _check "$log" "FUSION-M6: NOTIFY rc=0 last=Fúzió önteszt toasts=[1-9]" "értesítés a D-Buson (org.freedesktop.Notifications) → buborék" || ok_run=0
             _check "$log" "FUSION-FILES: RESULT ok" "Fájlkezelő: másolás, mozgatás, törlés, archívumok, keresés, összehasonlítás" || ok_run=0
             _check "$log" "FUSION-M6: FILES window=1" "Fájlkezelő ablak" || ok_run=0

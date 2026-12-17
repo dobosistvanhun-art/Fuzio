@@ -127,6 +127,7 @@ class Dashboard(QObject):
         self._enabled = True
         self._busy = set()
         self._last_state = None
+        self._core_proc = {}     # 0.0.101: a Fusion Core Process modulja (valódi processzor-%, memória), ha fut
         self._got.connect(self._on_result)
 
     @pyqtProperty("QVariant", notify=changed)
@@ -179,9 +180,30 @@ class Dashboard(QObject):
             self._last_state = new
             self._printer = r
         elif tag == "system":
-            self._system = r
+            self._system = self._with_core(r)
             self._wired = r.get("wired", [])
         self.changed.emit()
+
+    def _with_core(self, r):
+        """a Core Process értékei felülírják a Python-mérést: a Processzor-kör a valódi kihasználtság (eddig az
+        átlagterhelés / magok száma), a memória ugyanaz a forrás, mint a Feladatkezelőé"""
+        c = self._core_proc
+        if not c or "error" in r:
+            return r
+        r = dict(r)
+        r["cpuPct"] = int(c.get("CpuPercent", r.get("cpuPct", 0)))
+        tot, used = int(c.get("MemTotal", 0)), int(c.get("MemUsed", 0))
+        if tot:
+            r["memPct"] = round(100.0 * used / tot)
+            r["mem"] = f"{ui.human_size(used)} / {ui.human_size(tot)}"
+        return r
+
+    def set_core_process(self, props):
+        """a Shell hívja a Core Process jelzéseire (üres dict: a Core nem érhető el → a Python-mérés marad)"""
+        self._core_proc = dict(props) if props else {}
+        if self._system:
+            self._system = self._with_core(self._system)
+            self.changed.emit()
 
     def tick_fast(self):
         if self._enabled:

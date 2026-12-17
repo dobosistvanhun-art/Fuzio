@@ -9,6 +9,15 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-17 — 0.0.101: Fusion Core — Process modul (C++), a Core-sorrend vége
+- István (06:54): „mehet az utolsó modul”.
+- Kész: `desktop/core/cpp/process.{h,cpp}` (/proc; mérés csak feliratkozó mellett, 3 mp; `Processes()` hívásra),
+  szerződés + leírás; az irányítópult Processzor-köre a valódi kihasználtság (feliratkozás csak látható irányítópult
+  mellett); a Feladatkezelő folyamatlistája a Core-ból (tartalék: a saját /proc-bejárás, 60 mp-es újrapróba);
+  `tests/fusion-core-process-test.py` 9/9; önteszt `process=ok:…`. `docs/W18-core-process.md`.
+- A Core mind a hét modulja kész (Power, Hardware, Network, Devices, Storage, Graphics, Process).
+- **Nem próbált:** a ZBookon (az irányítópult köre terhelés alatt, a Feladatkezelő), QEMU.
+
 ## 2026-12-16 — 0.0.100: Fusion Core — Graphics modul (C++)
 - István (21:08): „Csináld meg a következő feladatot, aztán commit és push” — a sorrendben a Graphics.
 - Kész: `desktop/core/cpp/graphics.{h,cpp}` (display.env + /sys/class/drm; udev drm-jelzések, inotify), szerződés +

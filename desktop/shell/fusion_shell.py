@@ -180,6 +180,8 @@ class Shell(QObject):
         self._core_net = False          # 0.0.95: a Wi-Fi a Fusion Core jelzéseiből (start_core_net)
         self._core_dev = False          # 0.0.96: az eszközök és a meghajtók a Fusion Core jelzéseiből (start_core_dev)
         self._core_gfx = False          # 0.0.100: a kijelzők a Fusion Core jelzéseiből (start_core_gfx)
+        self._core_proc_sub = False     # 0.0.101: feliratkozva a Core Process mérésére (amíg az irányítópult be van kapcsolva)
+        self._core_proc_props = {}
         self._core_gfx_props = {}
         self._devices = []           # [{"role","name","dev","present"}]
         self._media = []             # [{"name","path"}]
@@ -1478,6 +1480,92 @@ class Shell(QObject):
         media = [{"name": m[0], "path": m[1]} for m in p["Media"] if len(m) == 2]
         self.apply_devices(devs, media)
 
+    # --- Fusion Core, Process modul (0.0.101): az irányítópult processzor- és memória-köre ---
+    def start_core_proc(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusServiceWatcher
+        bus = QDBusConnection.sessionBus()
+        if not bus.isConnected():
+            return
+        bus.connect("org.fusionos.Core", "/org/fusionos/Core/Process", "org.freedesktop.DBus.Properties",
+                    "PropertiesChanged", self._core_proc_changed)
+        self._core_proc_watch = QDBusServiceWatcher("org.fusionos.Core", bus,
+                                                    QDBusServiceWatcher.WatchModeFlag.WatchForOwnerChange, self)
+
+        def owner(name, old, new):
+            self._core_proc_sub = False            # a Core újraindult (vagy leállt): a feliratkozás vele együtt elveszett
+            if not new:
+                self.dash.set_core_process({})
+            self._core_proc_want(self._dash_visible())
+        self._core_proc_watch.serviceOwnerChanged.connect(owner)
+        self._core_proc_want(self._dash_visible())
+
+    def _dash_visible(self):
+        """látszik-e az irányítópult: be van kapcsolva, és az aktuális asztalon nincs (majdnem) teljes képernyős
+        ablak — ha nem látszik, a Core nem mér (a processzor-kör úgysem látható)"""
+        if not self.dash.enabled:
+            return False
+        try:
+            sw, sh = self.x.screen_size()
+            cur = self._desk[0] if self._desk else 0
+            for w in self._windows:
+                if w.get("hidden") or w.get("desktop") not in (cur, -1):
+                    continue
+                (fx, fy, fw, fh), _e = self.x.frame(w["id"])
+                if fw >= 0.9 * sw and fh >= 0.8 * sh:
+                    return False
+        except Exception:
+            pass
+        return True
+
+    def _core_proc_want(self, on):
+        """feliratkozás, amíg az irányítópult látszik — a Core csak addig mér (nincs fölösleges ébredés)"""
+        if bool(on) == self._core_proc_sub:
+            return
+        from PyQt6.QtDBus import QDBusConnection, QDBusMessage, QDBusPendingCallWatcher
+        bus = QDBusConnection.sessionBus()
+        m = QDBusMessage.createMethodCall("org.fusionos.Core", "/org/fusionos/Core/Process", "org.fusionos.Core.Process",
+                                          "Subscribe" if on else "Unsubscribe")
+        self._core_proc_sub = bool(on)
+        w = QDBusPendingCallWatcher(bus.asyncCall(m, 10000), self)
+
+        def done(w):
+            from PyQt6.QtDBus import QDBusPendingReply
+            if QDBusPendingReply(w).isError():        # nincs Process modul (Python-változat): a Python-mérés marad
+                self._core_proc_sub = False
+                self.dash.set_core_process({})
+                return
+            if on:
+                self._core_proc_load()
+            else:
+                self.dash.set_core_process({})
+        w.finished.connect(done)
+        self._core_proc_pending = w
+
+    def _core_proc_load(self):
+        from PyQt6.QtDBus import QDBusConnection, QDBusMessage, QDBusPendingCallWatcher
+        m = QDBusMessage.createMethodCall("org.fusionos.Core", "/org/fusionos/Core/Process",
+                                          "org.freedesktop.DBus.Properties", "GetAll")
+        m.setArguments(["org.fusionos.Core.Process"])
+        w = QDBusPendingCallWatcher(QDBusConnection.sessionBus().asyncCall(m, 10000), self)
+
+        def done(w):
+            from PyQt6.QtDBus import QDBusPendingReply
+            r = QDBusPendingReply(w)
+            v = r.value() if not r.isError() else None
+            if isinstance(v, dict) and "CpuPercent" in v and self._core_proc_sub:
+                self._core_proc_props = dict(v)
+                self.dash.set_core_process(self._core_proc_props)
+        w.finished.connect(done)
+        self._core_proc_load_w = w
+
+    @pyqtSlot("QDBusMessage")
+    def _core_proc_changed(self, msg):
+        args = msg.arguments()
+        if len(args) < 2 or args[0] != "org.fusionos.Core.Process" or not self._core_proc_sub:
+            return
+        self._core_proc_props.update(dict(args[1]))
+        self.dash.set_core_process(self._core_proc_props)
+
     # --- Fusion Core, Graphics modul (0.0.100): külső kijelző be / ki értesítés, a fedélnél a kijelzők száma ---
     def start_core_gfx(self):
         from PyQt6.QtDBus import QDBusConnection, QDBusServiceWatcher
@@ -1555,6 +1643,7 @@ class Shell(QObject):
 
     def tick_dash(self):
         self.dash.tick_slow()
+        self._core_proc_want(self._dash_visible())
         if not self.desk.isVisible():
             self.desk.show()
 
@@ -1625,6 +1714,7 @@ def main():
     shell.start_core_net()
     shell.start_core_dev()
     shell.start_core_gfx()
+    shell.start_core_proc()
     shell.startup_notes()
     shell.write_state()
     timers = []

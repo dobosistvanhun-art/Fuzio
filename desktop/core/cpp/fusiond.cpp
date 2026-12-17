@@ -26,6 +26,7 @@
 #include "devices.h"
 #include "storage.h"
 #include "graphics.h"
+#include "process.h"
 #include <csignal>
 #include <linux/netlink.h>
 #include <sys/socket.h>
@@ -61,6 +62,7 @@ static const QString IF_NET = QStringLiteral("org.fusionos.Core.Network");
 static const QString IF_DEV = QStringLiteral("org.fusionos.Core.Devices");
 static const QString IF_STO = QStringLiteral("org.fusionos.Core.Storage");
 static const QString IF_GFX = QStringLiteral("org.fusionos.Core.Graphics");
+static const QString IF_PROC = QStringLiteral("org.fusionos.Core.Process");
 static const QString IF_PROPS = QStringLiteral("org.freedesktop.DBus.Properties");
 
 // a tesztekhez: hamis /sys (FUSION_CORE_SYSFS=/tmp/x/sys) — a Python-változat ugyanezt érti
@@ -211,10 +213,11 @@ public:
     QString xml;
     std::function<void()> storageRefresh;      // a Storage.Refresh metódus (0.0.97)
     std::function<void()> graphicsRefresh;     // a Graphics.Refresh metódus (0.0.100)
+    Process *process = nullptr;                // a Process metódusai (0.0.101)
 
     Core() {
         props[IF_CORE] = {{"Version", fusionVersion()}, {"ApiVersion", 1u}, {"Implementation", "cpp"},
-                          {"Modules", QStringList{"Devices", "Graphics", "Hardware", "Network", "Power", "Storage"}}};
+                          {"Modules", QStringList{"Devices", "Graphics", "Hardware", "Network", "Power", "Process", "Storage"}}};
         props[IF_POWER] = readPower();
         props[IF_HW] = readTemps();
         // a szerződés: a program mellett (dbus/…, a képben is így van), különben a rögzített helyen
@@ -235,12 +238,13 @@ public:
         if (path == BASE + "/Devices") return IF_DEV;
         if (path == BASE + "/Storage") return IF_STO;
         if (path == BASE + "/Graphics") return IF_GFX;
+        if (path == BASE + "/Process") return IF_PROC;
         return {};
     }
     static QString pathForIface(const QString &iface) {
         return iface == IF_CORE ? BASE : iface == IF_POWER ? BASE + "/Power" : iface == IF_NET ? BASE + "/Network"
              : iface == IF_DEV ? BASE + "/Devices" : iface == IF_STO ? BASE + "/Storage"
-             : iface == IF_GFX ? BASE + "/Graphics" : BASE + "/Hardware";
+             : iface == IF_GFX ? BASE + "/Graphics" : iface == IF_PROC ? BASE + "/Process" : BASE + "/Hardware";
     }
 
     // csak az adott úthoz tartozó felület (a teljes XML-ből kivágva) + a gyerek-csomópontok
@@ -252,7 +256,7 @@ public:
             int j = xml.indexOf("</interface>", i);
             if (i >= 0 && j > i) out = xml.mid(i, j - i + 12);
         }
-        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/><node name=\"Devices\"/><node name=\"Storage\"/><node name=\"Graphics\"/>";
+        if (path == BASE) out += "<node name=\"Power\"/><node name=\"Hardware\"/><node name=\"Network\"/><node name=\"Devices\"/><node name=\"Storage\"/><node name=\"Graphics\"/><node name=\"Process\"/>";
         if (path == "/org/fusionos") out += "<node name=\"Core\"/>";
         if (path == "/org") out += "<node name=\"fusionos\"/>";
         return out;
@@ -282,6 +286,14 @@ public:
         } else if (msg.interface() == iface || msg.interface().isEmpty()) {
             if (msg.member() == "Ping" && iface == IF_CORE) {
                 reply = msg.createReply(QStringLiteral("cpp"));
+            } else if (iface == IF_PROC && process && msg.member() == "Subscribe") {
+                process->subscribe(msg.service());
+                reply = msg.createReply();
+            } else if (iface == IF_PROC && process && msg.member() == "Unsubscribe") {
+                process->unsubscribe(msg.service());
+                reply = msg.createReply();
+            } else if (iface == IF_PROC && process && msg.member() == "Processes") {
+                reply = msg.createReply(QVariant::fromValue(process->processes()));
             } else if (msg.member() == "Refresh" && iface == IF_GFX && graphicsRefresh) {
                 graphicsRefresh();
                 reply = msg.createReply();
@@ -371,6 +383,12 @@ int main(int argc, char **argv) {
     Graphics graphics([&](const QVariantMap &p) { core.update(IF_GFX, p, bus); });
     if (!core.props.contains(IF_GFX)) core.props[IF_GFX] = graphics.current();
     core.graphicsRefresh = [&]() { graphics.refresh(); };
+
+    // Process (0.0.101): terhelés és memória (csak feliratkozó mellett mér), folyamatlista hívásra
+    Process::registerTypes();
+    Process process([&](const QVariantMap &p) { core.update(IF_PROC, p, bus); }, bus);
+    if (!core.props.contains(IF_PROC)) core.props[IF_PROC] = process.current();
+    core.process = &process;
 
     // uevent: power_supply → azonnali újraolvasás
     int fd = ::socket(AF_NETLINK, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, NETLINK_KOBJECT_UEVENT);

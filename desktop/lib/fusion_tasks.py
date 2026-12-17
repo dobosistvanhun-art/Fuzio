@@ -98,6 +98,23 @@ def _cmdline(pid):
         return []
 
 
+_CORE_RETRY = [0.0]
+
+
+def _core_processes():
+    """a Core folyamatlistája; ha nem érhető el, 60 mp-ig nem próbáljuk újra (a Feladatkezelő ne várjon minden körben)"""
+    if os.environ.get("FUSION_TASKS_NO_CORE") or time.monotonic() < _CORE_RETRY[0]:
+        return None
+    try:
+        from fusion import core
+        r = core.processes(timeout_ms=1500)
+    except Exception:
+        r = None
+    if r is None:
+        _CORE_RETRY[0] = time.monotonic() + 60
+    return r
+
+
 class Sampler:
     """CPU-használat két mérés különbségéből"""
     def __init__(self):
@@ -105,6 +122,12 @@ class Sampler:
         self.prev_t = time.monotonic()
 
     def sample(self):
+        # 0.0.101: a Fusion Core Process modulja (C++: a /proc bejárása és a processzor-% ott), ha fut; különben itt
+        core = _core_processes()
+        if core is not None:
+            self.prev_t = time.monotonic()
+            return {p["pid"]: {"name": p["name"], "state": p["state"], "ppid": p["ppid"], "uid": p["uid"],
+                               "rss": p["rss"], "cpu": round(p["cpu"], 1)} for p in core}
         now = time.monotonic()
         dt = max(now - self.prev_t, 0.001)
         out = {}

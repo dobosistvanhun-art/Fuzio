@@ -4,6 +4,7 @@ A szerződés: docs/api/core.md, desktop/core/dbus/org.fusionos.Core.xml. A mér
     status()          {"running", "implementation", "version", "api", "modules", "pingMs", "selected", "cppAvailable"}
     use(impl)         "cpp" (alap, 0.0.94) / "python" → ~/.config/fusion/core-impl, és a szolgáltatás újraindul
     volumes()         a kötetek a Storage modulból (0.0.97), vagy None
+    processes()       a folyamatok a Process modulból (0.0.101), vagy None
     selftest()        mindkét megvalósítás saját buszon + a Fusion.Core QML-modul + a munkamenet-busz (aktiválás)
 """
 import os
@@ -82,6 +83,21 @@ def volumes(timeout_ms=3000):
         return None
 
 
+PROCESS_KEYS = ("pid", "ppid", "uid", "name", "state", "cpu", "rss")
+
+
+def processes(timeout_ms=3000):
+    """a folyamatok a Core Process moduljából (0.0.101): [{"pid", "ppid", "uid", "name", "state", "cpu", "rss"}] —
+    a cpu (%) az előző Processes-hívás óta; None, ha a Core / a modul nem érhető el"""
+    try:
+        _, GLib = _gio()
+        r = _conn().call_sync("org.fusionos.Core", "/org/fusionos/Core/Process", "org.fusionos.Core.Process",
+                              "Processes", None, GLib.VariantType("(a(uuussdt))"), 0, timeout_ms, None).unpack()[0]
+        return [dict(zip(PROCESS_KEYS, v)) for v in r]
+    except Exception:
+        return None
+
+
 def status():
     out = {"running": False, "implementation": "", "version": "", "api": None, "modules": [], "pingMs": None,
            "selected": selected(), "cppAvailable": cpp_available()}
@@ -149,7 +165,8 @@ def selftest():
         "network": "ok:<Wi-Fi-állapot>" | "nincs" (Python-változat) | "hiba:…",
         "devices": "ok:<szerepek száma>" | "nincs" (Python-változat) | "hiba:…",
         "storage": "ok:<kötetek száma>" | "nincs" (Python-változat) | "hiba:…",
-        "graphics": "ok:<csatlakoztatott kijelzők>" | "nincs" (Python-változat) | "hiba:…"}"""
+        "graphics": "ok:<csatlakoztatott kijelzők>" | "nincs" (Python-változat) | "hiba:…",
+        "process": "ok:<folyamatok száma>" | "nincs" (Python-változat) | "hiba:…"}"""
     res = {}
     bus, address = _private_bus()
     try:
@@ -215,6 +232,12 @@ def selftest():
             res["graphics"] = "ok:%d" % int(gx.get("ConnectedOutputs", 0))
         except Exception:
             res["graphics"] = "nincs" if impl == "python" else "hiba:nincs-graphics"
+        # 0.0.101: a Process modul — a folyamatok száma
+        try:
+            pr = _get_all(conn, "/org/fusionos/Core/Process", "org.fusionos.Core.Process")
+            res["process"] = "ok:%d" % int(pr.get("ProcessCount", 0))
+        except Exception:
+            res["process"] = "nincs" if impl == "python" else "hiba:nincs-process"
     except Exception as e:
         res["session"] = "hiba:" + str(e)[:80]
     return res

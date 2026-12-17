@@ -112,6 +112,30 @@
     <method name="Refresh"/>
   </interface>
 
+  <!-- /org/fusionos/Core/Process — terhelés és folyamatok (0.0.101; csak a C++-megvalósításban). A /proc-nak nincs
+       változásjelzése: a Core csak akkor mér (3 mp-enként), ha van feliratkozó (Subscribe); a feliratkozó kilépésekor
+       magától leiratkozik. Feliratkozó nélkül az értékek az utolsó mérésből valók -->
+  <interface name="org.fusionos.Core.Process">
+    <!-- a processzor kihasználtsága (0–100, a /proc/stat két mérésének különbségéből), az 1 perces átlagterhelés -->
+    <property name="CpuPercent" type="i" access="read"/>
+    <property name="Load1" type="d" access="read"/>
+    <!-- memória és swap bájtban (MiB-re kerekítve); a foglalt = összes − elérhető -->
+    <property name="MemTotal" type="t" access="read"/>
+    <property name="MemUsed" type="t" access="read"/>
+    <property name="SwapTotal" type="t" access="read"/>
+    <property name="SwapUsed" type="t" access="read"/>
+    <!-- a folyamatok száma, a feliratkozók száma -->
+    <property name="ProcessCount" type="u" access="read"/>
+    <property name="Subscribers" type="u" access="read"/>
+    <!-- mérés kérése (a hívó kapcsolatára, amíg az él), visszavonása -->
+    <method name="Subscribe"/>
+    <method name="Unsubscribe"/>
+    <!-- a folyamatok: (pid, szülő, uid, név, állapot, processzor-% az előző hívás óta, RSS bájt) -->
+    <method name="Processes">
+      <arg name="list" type="a(uuussdt)" direction="out"/>
+    </method>
+  </interface>
+
   <!-- /org/fusionos/Core/Hardware — a gép hardvere és hőmérői -->
   <interface name="org.fusionos.Core.Hardware">
     <!-- a processzor legmagasabb hőmérséklete, °C; -1: nincs mérő -->

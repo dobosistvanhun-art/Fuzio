@@ -48,7 +48,7 @@ mindkét megvalósítás ezt szolgálja ki (a `Introspect` válasza is ebből j�
 | `Version` | `s` | a Fúzió változata, pl. `0.0.93` |
 | `ApiVersion` | `u` | a szerződés változata (1) |
 | `Implementation` | `s` | `python` vagy `cpp` |
-| `Modules` | `as` | a kiszolgált modulok: `["Devices", "Graphics", "Hardware", "Network", "Power", "Storage"]` (C++), `["Hardware", "Power"]` (Python) |
+| `Modules` | `as` | a kiszolgált modulok: `["Devices", "Graphics", "Hardware", "Network", "Power", "Process", "Storage"]` (C++), `["Hardware", "Power"]` (Python) |
 | `Ping() → s` | metódus | él-e; a válasz a megvalósítás neve (méréshez: oda-vissza késés) |
 
 ## org.fusionos.Core.Power
@@ -160,6 +160,28 @@ Tesztelhetőség: `FUSION_CORE_SYSFS`, `FUSION_CORE_RUN`.
 Kliens: a Shell — külső kijelző csatlakoztatása / leválasztása értesítés; a fedél lecsukásakor a kijelzők száma
 (eddig `xrandr --query` alfolyamat). A Core nélkül marad az xrandr.
 
+## org.fusionos.Core.Process (0.0.101, csak a C++-megvalósításban)
+
+Forrás: `/proc/stat` (processzor, két mérés különbsége), `/proc/meminfo`, `/proc/loadavg`, `/proc/<pid>/stat`. A
+`/proc`-nak nincs változásjelzése (a folyamat-értesítő netlink root-jogot kér), ezért itt mérés van, de **csak
+feliratkozó mellett**: a `Subscribe()` hívó kapcsolatára, amíg az él (kilépéskor magától leiratkozik), 3 mp-enként;
+feliratkozó nélkül nincs időzítő. A memória MiB-re kerekítve (kevesebb fölösleges jelzés).
+Tesztelhetőség: `FUSION_CORE_PROC`, `FUSION_CORE_PROCESS_MS`.
+
+| tag | típus | |
+|---|---|---|
+| `CpuPercent` | `i` | a processzor kihasználtsága, 0–100 |
+| `Load1` | `d` | az 1 perces átlagterhelés |
+| `MemTotal`, `MemUsed`, `SwapTotal`, `SwapUsed` | `t` | bájt (foglalt = összes − elérhető) |
+| `ProcessCount`, `Subscribers` | `u` | a folyamatok, a feliratkozók száma |
+| `Subscribe()`, `Unsubscribe()` | metódus | mérés kérése / visszavonása |
+| `Processes()` | metódus → `a(uuussdt)` | (pid, szülő, uid, név, állapot, processzor-% az előző hívás óta, RSS) |
+
+Kliensek: a Shell irányítópultja (a Processzor-kör a **valódi kihasználtság** — eddig az átlagterhelés / magok
+száma —, és a memória); csak akkor iratkozik fel, ha az irányítópult látszik (be van kapcsolva, és nincs teljes
+képernyős ablak az asztalon). A Feladatkezelő folyamatlistája (`fusion_tasks.Sampler`, a Core nélkül a saját
+`/proc`-bejárása). `fusion.core.processes()`.
+
 ## A modulok
 
 | modul | mit cserél le | forrás (esemény) | állapot |
@@ -170,7 +192,7 @@ Kliens: a Shell — külső kijelző csatlakoztatása / leválasztása értesít
 | **Devices** | a Shell 2 mp-es eszköz- és meghajtó-lekérdezése (lézer, nyomtató, pendrive) | inotify (`/dev/fusion`), a csatolások POLLPRI-jelzése | **0.0.96: kész (C++)** |
 | **Storage** | a Fájlok `lsblk`-hívása (kötetek, pendrive, SD, DATA) | a udev feldolgozott jelzései, a csatolások POLLPRI-jelzése | **0.0.97: kész (C++)** |
 | **Graphics** | a fedélnél az `xrandr`-hívás; a kijelzőprofil olvasása | a udev drm-jelzései, inotify (display.env) | **0.0.100: kész (C++)** |
-| Process | a Feladatkezelő listái | /proc (ritkán) | terv |
+| **Process** | az irányítópult Processzor-köre, a Feladatkezelő folyamatlistája | mérés csak feliratkozó mellett (3 mp) | **0.0.101: kész (C++)** |
 
 ## Kliensek
 
