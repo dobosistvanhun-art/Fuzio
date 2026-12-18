@@ -9,6 +9,19 @@ legfelső bejegyzéseket olvassa el. Szabály: `CLAUDE.md` → „Átadás”.
 
 
 
+## 2026-12-18 — 0.0.102: próba-bejegyzés — Nouveau boost
+- István: a kernelcsere óta melegebb a gép, többet megy a hűtés; mérés (üresjárat): CPU 36–39 °C, C7s ~95 %, a
+  processzor töltőn „performance” (intel_cpufreq, passzív) — a „schedutil”-javaslatot elhalasztotta („egyelőre
+  marad, nekem kell a teljesítmény”); akkun a „powersave” passzív módban a legkisebb órajel (ismert, nyitott).
+- GPU: a 0f szint (memória 2800 MHz) a 7.0-s kernellel is lefagyott (fusion-gpumeasure --pstate 0f --risky).
+  Köztes szint nincs (a nouveau csak a VBIOS-szinteket ismeri: 07, 0a, 0f). A 2015-ös GDDR5-javítás (Karol Herbst,
+  Linux 4.4) már benne van a kernelben.
+- Kész: `rootfs/overlay/usr/lib/fusion/boot/measure-entries` — „Fúzió — próba: Nouveau boost” (`nouveau.config=
+  NvBoost=2`: a magórajel a boost-szintig, a memória marad); a frissítő a lemezen is pótolja.
+  `docs/W19-nouveau-boost.md`.
+- **Nem próbált:** hogy a K1100M VBIOS-ában van-e boost-szint, és stabil-e.
+- A Wine 12-es frissítésbe megy még: `rtkit`, a `hp_bioscfg` kihagyása (István, 2026-12-17).
+
 ## 2026-12-17 — 0.0.101: Fusion Core — Process modul (C++), a Core-sorrend vége
 - István (06:54): „mehet az utolsó modul”.
 - Kész: `desktop/core/cpp/process.{h,cpp}` (/proc; mérés csak feliratkozó mellett, 3 mp; `Processes()` hívásra),

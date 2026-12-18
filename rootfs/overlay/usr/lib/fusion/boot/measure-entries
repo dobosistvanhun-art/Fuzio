@@ -10,3 +10,7 @@ fusion-meres-intel|Fúzió — mérés: Intel grafika (BIOS: Hybrid Graphics = E
 # a lemezről is törli őket: RETIRED_ENTRIES)
 fusion-meres-nouveau|Fúzió — mérés: Nouveau (nyílt NVIDIA-driver)|fusion.display.profile=nvidia-nouveau|Fuzio meres - Nouveau
 fusion-meres-szoftveres|Fúzió — mérés: Fúzió-felület szoftveres rajzolással (memória)|fusion.ui.render=software|Fuzio meres - szoftveres felulet
+# 0.0.102: próba — a Nouveau a kártya boost-szintjéig is emelheti a magórajelet (NvBoost=2; alapból a base-órajelnél
+# megáll). A memória órajele nem változik (a 0f-es memória-átórajelezés a ZBookon fagy). Ha ezzel lefagy: hosszú
+# gombnyomás, és a normál „Fúzió” bejegyzés indul. Ellenőrzés: sudo -n /usr/lib/fusion/bin/fusion-admin gpu pstate list
+fusion-proba-nouveau-boost|Fúzió — próba: Nouveau boost (magasabb GPU-órajel)|nouveau.config=NvBoost=2|
